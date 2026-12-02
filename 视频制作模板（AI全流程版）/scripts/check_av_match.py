@@ -10,20 +10,21 @@ check_av_match.py — 音画匹配专项质检（时间轴 ↔ 实际视频/音�
   4. 原生音频禁慢放：native_audio 镜头 video_adjustment ∈ {slight_slow, slow} = FAIL
   5. 拆镜完备：split/concat_loop 应有 split_count ≥ 2；split 无 beat_alignment = warn
   6. 环境音覆盖：ambient_fill 镜头（旁白短于桶，缺口靠环境音填充）无环境音底床 = warn
-  7. 时间轴自洽：Σ镜头目标时长 vs total_duration_s（偏差 > 0.5s = warn）
-  8. 起止时间连续性：镜头 start_time_s 应衔接上一镜头 end_time_s（断裂 = warn）
+  7. 时间轴自洽：Σ镜头目标时长 vs total_duration_s（偏差 > 0.5s = FAIL）
+  8. 起止时间连续性：镜头 start_time_s 应衔接上一镜头 end_time_s（断裂 = FAIL）
 
 用法:
   python scripts/check_av_match.py <项目路径> [--episode 第01集] [--output 报告.yaml]
 依赖: ffprobe（测量视频实际时长）
 退出码: 0=通过, 1=错误（缺时间轴/缺ffprobe）, 2=有FAIL
 """
-import os, sys, argparse, json, subprocess
+import os, sys, argparse, json, subprocess, math
 
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir  # noqa: E402
+from _audio import audio_targets, has_audio_stream, requires_native_dialogue, shot_tracks
+from _common import EpisodeMedia, load_y, find_episode_dir  # noqa: E402
 
 SLOW_LIMIT = 1.2          # 慢放限幅（与 build_timeline/adjust_video_duration 一致）
 DUR_TOLERANCE = 0.5       # 视频时长偏差容差（G3-10 时长偏差 ≤ 0.5s）
@@ -53,34 +54,6 @@ def get_media_duration(path):
         return None
 
 
-def find_shot_video(ep, item):
-    """定位镜头视频：优先时间轴 video_source，其次 _adj.mp4，再次 adjust.find_source_video"""
-    shot_id = item.get('shot', '')
-    vs = item.get('video_source')
-    if vs:
-        p = vs if os.path.isabs(vs) else os.path.join(ep, vs)
-        if os.path.exists(p):
-            return p
-    # _adj 已适配
-    video_dir = os.path.join(ep, '资产', '镜头视频')
-    if os.path.isdir(video_dir):
-        import re
-        m = re.search(r'(\d+)', shot_id)
-        num = m.group(1) if m else shot_id
-        for f in sorted(os.listdir(video_dir)):
-            if f.endswith('_adj.mp4') and (num in f or shot_id in f):
-                return os.path.join(video_dir, f)
-    # 复用 adjust 的段级精确匹配
-    try:
-        from adjust_video_duration import find_source_video
-        p = find_source_video(ep, shot_id)
-        if p:
-            return p
-    except Exception:
-        pass
-    return None
-
-
 def has_ambient_bed(ep):
     """是否存在环境音底床文件"""
     audio_dir = os.path.join(ep, '资产', '音频')
@@ -94,7 +67,7 @@ def has_ambient_bed(ep):
     return False
 
 
-def check_shot(ep, item, ambient_present):
+def check_shot(ep, item, ambient_present, media=None):
     """核验单镜头音画匹配 → (issues, warns, meta)"""
     issues, warns, meta = [], [], {}
     shot_id = item.get('shot', '?')
@@ -135,17 +108,21 @@ def check_shot(ep, item, ambient_present):
                      f'但未发现环境音底床（资产/音频/环境音_*.wav），成片该段可能空场')
 
     # 1+2. 视频存在性与实际时长
-    video = find_shot_video(ep, item)
-    if not video:
-        # direct/ambient_fill 之外的方式必须有适配产物；未落盘一律 warn（可能尚未生成/适配）
-        warns.append(f'{shot_id}: 未找到视频文件（video_source={item.get("video_source")}），无法核验实际时长')
+    try:
+        video = (media or EpisodeMedia(ep)).playback_video(shot_id, item)
+    except (ValueError, OSError) as exc:
+        video = None
+        issues.append(str(exc))
     else:
+        if not video:
+            issues.append(f'{shot_id}: 未找到视频文件，无法核验实际时长')
+    if video:
         meta['video_file'] = os.path.relpath(video, ep).replace(os.sep, '/')
         actual = get_media_duration(video)
-        if actual is None:
-            warns.append(f'{shot_id}: 视频无法测量时长（{os.path.basename(video)}）')
+        if not actual:
+            issues.append(f'{shot_id}: 视频无法测量时长（{os.path.basename(video)}）')
         else:
-            meta['actual_duration_s'] = round(actual, 2)
+            meta['actual_duration_s'] = actual
             diff = abs(actual - target)
             meta['duration_diff_s'] = round(diff, 2)
             if target > 0 and diff > DUR_TOLERANCE:
@@ -192,22 +169,44 @@ def main():
     report = {'episode': timeline.get('episode'), 'ambient_bed_present': ambient_present, 'items': {}}
 
     prev_end = 0.0
+    video_end = 0.0
     sum_target = 0.0
+    media = EpisodeMedia(ep)
+    declared = audio_targets(ep)
+    story = load_y(os.path.join(ep, '分镜.yaml'), missing_ok=True) or {}
+    shot_audio = {s['id']: s.get('audio') or {} for s in story.get('shots') or []}
     for item in shots:
         shot_id = item.get('shot', '?')
-        issues, warns, meta = check_shot(ep, item, ambient_present)
-        all_issues += issues
-        all_warns += warns
-        report['items'][shot_id] = {'issues': issues, 'warns': warns, 'meta': meta}
-
-        # 8. 起止连续性
+        issues, warns, meta = check_shot(ep, item, ambient_present, media)
+        audio = shot_audio.get(shot_id, {})
+        tracks = shot_tracks(ep, shot_id, declared.get(shot_id, {}), audio, item)
+        if requires_native_dialogue(item, audio, *tracks) and meta.get('video_file'):
+            if not has_audio_stream(os.path.join(ep, meta['video_file'])):
+                issues.append(f'{shot_id}: 所选视频缺少原生对白音轨')
+        for role, path in zip(('旁白', '对白'), tracks):
+            if path:
+                duration = get_media_duration(os.path.join(ep, path))
+                if not duration:
+                    issues.append(f'{shot_id} {role}缺失或不可读取：{path}')
+                elif duration > meta['target_duration_s'] + 0.05:
+                    issues.append(f'{shot_id} {role}超出时间轴出点：{path}（{duration:.3f}s）')
         start = float(item.get('start_time_s', 0) or 0)
         end = float(item.get('end_time_s', 0) or 0)
-        sum_target += float(item.get('video_target_duration_s', 0) or 0)
+        target = meta['target_duration_s']
+        sum_target += target
+        if not all(math.isfinite(x) for x in (start, end, target)) or end <= start or abs(end-start-target) > 0.05:
+            issues.append(f'{shot_id}: 镜头起止 {start:.2f}–{end:.2f}s 与目标时长 {target:.2f}s 不符')
         if abs(start - prev_end) > 0.05:
-            warns.append(f'{shot_id}: 起始 {start:.2f}s 与上一镜头结束 {prev_end:.2f}s 不衔接（时间轴断裂）')
-            all_warns.append(warns[-1])
-            report['items'][shot_id]['warns'].append(warns[-1])
+            issues.append(f'{shot_id}: 起始 {start:.2f}s 与上一镜头结束 {prev_end:.2f}s 不衔接（时间轴断裂）')
+        if video_end is not None and meta.get('actual_duration_s'):
+            video_end += meta['actual_duration_s']
+            if abs(video_end-end) > DUR_TOLERANCE:
+                issues.append(f'{shot_id}: 视频累计出点 {video_end:.2f}s 与时间轴 {end:.2f}s 不符')
+        else:
+            video_end = None  # 前序有未测得的时长，后续累计值无法计算。
+        all_issues.extend(issues)
+        all_warns.extend(warns)
+        report['items'][shot_id] = {'issues': issues, 'warns': warns, 'meta': meta}
         prev_end = end
 
         print(f'--- {shot_id} ---')
@@ -222,11 +221,11 @@ def main():
 
     # 7. 时间轴自洽
     total = float(timeline.get('total_duration_s', 0) or 0)
-    if total > 0 and abs(sum_target - total) > TOTAL_TOLERANCE:
+    if not math.isfinite(total) or total <= 0 or abs(sum_target - total) > TOTAL_TOLERANCE:
         msg = (f'时间轴不自洽: Σ镜头目标时长 {sum_target:.1f}s 与 total_duration_s {total:.1f}s '
                f'偏差 > {TOTAL_TOLERANCE}s')
-        all_warns.append(msg)
-        print(f'  [warn] {msg}')
+        all_issues.append(msg)
+        print(f'  [FAIL] {msg}')
     report['sum_target_duration_s'] = round(sum_target, 2)
     report['total_duration_s'] = total
 

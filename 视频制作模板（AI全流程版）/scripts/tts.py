@@ -10,13 +10,13 @@ edge-tts 为可选依赖：未安装时输出安装引导（exit 2），不影�
     写入 声音配置.yaml）；第一个镜头生成后，后续镜头沿用同一声音描述。
     （注：audio_to_audio_plus 参考URL方案已弃用，不再使用——见 SKILL.md S3 声音一致性纪律）
   - 生成后运行 check_audio.py 质检，重点检查音色一致性（G4-4）
-  - 剪辑时使用 edit_episode.py --crossfade 进行旁白交叉淡入淡出，让镜头衔接更自然
+  - 剪辑时使用 edit_episode.py --crossfade 进行旁白在相邻片段的边界淡入淡出，保留镜头入点
 
 用法:
   python scripts/tts.py <项目路径> --shot 镜头01 [--voice zh-CN-XiaoxiaoNeural] [--dry-run]
   python scripts/tts.py <项目路径> --all [--voice zh-CN-XiaoxiaoNeural] [--rate +0%] [--volume +0%] [--pitch +0Hz]
 输入: 02_执行/{集}/分镜.yaml shots[].audio.voice_over / dialogue
-输出: 02_执行/{集}/资产/音频/旁白_{镜头id}.wav（默认，可 --output 覆盖）
+输出: 本集任务登记的配音路径，未登记时沿用 资产/音频/旁白_{镜头id}.wav
 """
 import os
 import sys
@@ -25,6 +25,7 @@ import argparse
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
+from _audio import audio_targets
 from _common import load_y, find_episode_dir  # noqa: E402
 
 DEFAULT_VOICE = 'zh-CN-XiaoxiaoNeural'
@@ -77,6 +78,7 @@ def report_duration_alignment(ep, shots, audio_dir, chars_per_second, voice_pref
     对每个有旁白的镜头：比较 旁白实际时长 vs 分镜 target_duration_bucket、旁白字数 vs narration_char_budget，
     给出「拆镜/环境音填充/精简」建议，提示回分镜或 build_timeline 处理，而非改音频语速。"""
     print('\n=== 时长偏差报告（旁白 vs 时长桶；禁拉伸，余量交环境音/拆镜）===')
+    registered = audio_targets(ep)
     flagged = 0
     for s in shots:
         text = get_tts_text(s)
@@ -85,7 +87,7 @@ def report_duration_alignment(ep, shots, audio_dir, chars_per_second, voice_pref
         shot_id = s.get('id', '未知')
         bucket = s.get('target_duration_bucket')
         budget = s.get('narration_char_budget')
-        wav = os.path.join(audio_dir, f'{voice_prefix}{shot_id}.wav')
+        wav = tts_destination(ep, s, registered)
         dur = _audio_duration(wav) if os.path.exists(wav) else None
         nchar = len(text.strip())
         # 字数 vs 预算
@@ -119,10 +121,21 @@ def get_tts_text(shot):
     return str(text).strip()
 
 
+def tts_destination(ep, shot, targets):
+    """旁白使用任务文件名；仅对白时可使用登记的独立配音目标，兼容旧默认名。"""
+    fields = targets.get(shot['id'], {})
+    key = 'voice_over_file' if (shot.get('audio') or {}).get('voice_over') else 'dialogue_file'
+    return os.path.join(ep, fields.get(key) or f'资产/音频/旁白_{shot["id"]}.wav')
+
+
 def synth(text, voice, out_path, dry_run, rate='+0%', volume='+0%', pitch='+0Hz'):
     """调用 edge_tts 生成旁白，并转码为 48kHz/16bit/mono WAV（视听标准 3.1）。
     注意：edge_tts save() 实际输出 24kHz MP3 音频流（与扩展名无关），必须经 ffmpeg 转码；
     ffmpeg 不可用或转码失败时保留原产物并明确警告（check_audio 会报非标准采样率）。"""
+    if dry_run:
+        print(f'  [dry-run] edge_tts voice={voice} rate={rate} → {os.path.relpath(out_path)}')
+        return 0, ''
+    os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     import asyncio
     import edge_tts
 
@@ -130,9 +143,6 @@ def synth(text, voice, out_path, dry_run, rate='+0%', volume='+0%', pitch='+0Hz'
         communicate = edge_tts.Communicate(text, voice, rate=rate, volume=volume, pitch=pitch)
         await communicate.save(out_path)
 
-    if dry_run:
-        print(f'  [dry-run] edge_tts voice={voice} rate={rate} → {os.path.relpath(out_path)}')
-        return 0, ''
     asyncio.run(_run())
     if not os.path.exists(out_path) or os.path.getsize(out_path) == 0:
         return 2, '生成失败：文件不存在或为空'
@@ -171,7 +181,7 @@ def main():
     ap.add_argument('--volume', default='+0%', help='音量（如 +10%%/-20%%，默认 +0%%）')
     ap.add_argument('--pitch', default='+0Hz', help='音调（如 +10Hz/-20Hz，默认 +0Hz）')
     ap.add_argument('--chars-per-second', type=float, default=4.8, help='语速标定（字/秒，默认4.8）：写入声音配置，供分镜字数预算与时长偏差报告')
-    ap.add_argument('--output', default=None, help='输出 wav 路径（默认 {集}/资产/音频/旁白_{镜头}.wav；--all 时忽略）')
+    ap.add_argument('--output', default=None, help='输出 wav 路径（默认取任务登记的文件名，--all 时忽略此选项）')
     ap.add_argument('--episode', default=None, help='集名（默认第一个非 _ 集目录）')
     ap.add_argument('--dry-run', action='store_true', help='只打印将执行的动作')
     args = ap.parse_args()
@@ -184,7 +194,8 @@ def main():
     story = load_y(os.path.join(ep, '分镜.yaml')) or {}
     shots = story.get('shots', [])
 
-    if not tts_available():
+    registered = audio_targets(ep)
+    if not args.dry_run and not tts_available():
         print('[引导] edge-tts 未安装 → 执行: pip install edge-tts；或降级为手动剪映文本朗读（现状路径不变）')
         print('[提示] 使用本平台 text_to_audio_plus 生成时，请确保所有镜头使用相同音色参考，详见脚本头部说明')
         return 2
@@ -195,17 +206,16 @@ def main():
         if not targets:
             print('[提示] 分镜镜头均无旁白/对白文本，无需生成')
             return 0
-        # 保存统一声音配置
-        save_voice_profile(ep, args.voice, args.rate, args.volume, args.pitch, args.chars_per_second)
+        if not args.dry_run:
+            save_voice_profile(ep, args.voice, args.rate, args.volume, args.pitch, args.chars_per_second)
+            print(f'声音配置已保存: 资产/音频/{VOICE_PROFILE_FILE}')
         print(f'=== 批量 TTS 生成: {len(targets)} 个镜头 | 音色: {args.voice} | 语速: {args.rate} | 音量: {args.volume} ===')
-        print(f'声音配置已保存: 资产/音频/{VOICE_PROFILE_FILE}（确保所有镜头音色一致）')
         audio_dir = os.path.join(ep, '资产', '音频')
-        os.makedirs(audio_dir, exist_ok=True)
         success, failed = [], []
         for s in targets:
             shot_id = s.get('id', '未知')
             text = get_tts_text(s)
-            out = os.path.join(audio_dir, f'旁白_{shot_id}.wav')
+            out = tts_destination(ep, s, registered)
             print(f'\n--- {shot_id} ---')
             print(f'文本: {text[:50]}{"..." if len(text) > 50 else ""}')
             if args.dry_run:
@@ -247,7 +257,7 @@ def main():
 
     text = get_tts_text(target)
     shot_id = target.get('id', '镜头01')
-    out = args.output or os.path.join(ep, '资产', '音频', f'旁白_{shot_id}.wav')
+    out = args.output or tts_destination(ep, target, registered)
 
     print(f'=== TTS 生成: {shot_id} | 音色: {args.voice} | 语速: {args.rate} ===')
     print(f'文本: {text[:40]}{"..." if len(text) > 40 else ""}')

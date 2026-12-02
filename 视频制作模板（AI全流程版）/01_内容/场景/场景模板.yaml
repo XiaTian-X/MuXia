@@ -28,7 +28,7 @@ atmosphere_images:
 generation:
   platforms: [（如：即梦）]
   resolution: （如：1024x576）
-  aspect: 16:9
+  aspect: "16:9"
   negative_prompt: （如：messy, cluttered, bright daylight）
 
 # 使用记录（agent 生成镜头时写入，追踪哪些镜头用了本场景）

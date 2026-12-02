@@ -12,7 +12,7 @@ build_timeline.py — 构建音画时间轴（解决音画不对齐的核心脚�
   6. 写入 时间轴.yaml
 
 音画对齐适配决策树（铁律：旁白永不为时长拉伸，语速锁定；时长差由视频/剪辑/环境音吸收；拆镜优先于慢放）：
-  - direct       旁白时长落在目标桶内（±0.5s）→ 按桶直接生成，无需调整
+  - direct       最长独立声轨比目标桶短至多 0.5s，或长至多 0.05s→ 按桶直接生成，无需调整
   - ambient_fill 旁白短于桶 → 视频按桶生成，缺口由环境音/静帧微动填充（旁白不拉伸）
   - slight_slow  旁白略超桶（≤1.2x 限幅）且无原生音频/无节拍 → 视频层轻微慢放兜底（旁白不变速）
   - split        旁白明显超桶或超平台最高 → 拆成多段分别生成再拼接（拆镜优先，保运动节奏；有节拍标记按节拍切）
@@ -31,7 +31,8 @@ import os, sys, argparse, json, subprocess
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir, shot_intends_native_audio  # noqa: E402
+from _audio import audio_targets, shot_tracks
+from _common import EpisodeMedia, load_y, find_episode_dir, shot_intends_native_audio  # noqa: E402
 
 
 def ffprobe_available():
@@ -124,23 +125,6 @@ def get_platform_max_duration(proj):
 
 
 
-def _find_original_video(ep, shot_id):
-    """查找原始视频文件路径（direct方式时使用）：复用 adjust_video_duration.find_source_video
-    的段级精确匹配（权威命名 S{场景}_{镜头}_{代}_OK，兼容 _adj/_vN/旧式；防 S01 硬编码与子串串味）"""
-    try:
-        from adjust_video_duration import find_source_video
-        p = find_source_video(ep, shot_id)
-        if p:
-            return os.path.relpath(p, ep).replace(os.sep, '/')
-    except Exception:
-        pass
-    video_dir = os.path.join(ep, '资产', '镜头视频')
-    for cand in (f'{shot_id}_adj.mp4', f'{shot_id}_OK.mp4', f'{shot_id}.mp4'):
-        p = os.path.join(video_dir, cand)
-        if os.path.exists(p):
-            return os.path.join('资产', '镜头视频', cand).replace(os.sep, '/')
-    return None
-
 # 慢放限幅：轻微慢放的时长比例上限（>1.2x 会明显拖慢运动、破坏节奏一致性）
 SLOW_LIMIT = 1.2
 
@@ -193,7 +177,7 @@ def determine_adjustment(vo_dur, min_dur, max_dur, strategy,
 
     返回: (target_duration, method, note, split_count)
       method:
-        direct       — 旁白时长落在桶内（±0.5s），直接按桶生成，无需调整
+        direct       — 最长独立声轨距目标桶为 -0.5 至 +0.05 秒，直接按桶生成，无需调整
         ambient_fill — 旁白短于桶，视频按桶生成，缺口由环境音/静帧微动填充
         slight_slow  — 旁白略超桶（≤SLOW_LIMIT 倍）且无原生音频/无节拍，轻微慢放兜底
         split        — 旁白明显超桶，拆成多段分别生成再拼接（拆镜优先，保运动节奏）
@@ -214,9 +198,9 @@ def determine_adjustment(vo_dur, min_dur, max_dur, strategy,
 
     diff = vo_dur - b
 
-    # ① 旁白时长落在桶内（±0.5s）→ 直接生成
-    if abs(diff) <= 0.5:
-        return b, 'direct', f'旁白{vo_dur:.1f}s ≈ 目标桶{b:.1f}s（±0.5s），直接生成', 1
+    # ① 余量不超过 0.5s，可直接生成；声音超出目标 0.05s 时需延长画面。
+    if -0.5 <= diff <= 0.05:
+        return b, 'direct', f'旁白{vo_dur:.1f}s ≈ 目标桶{b:.1f}s，直接生成', 1
 
     # ② 旁白短于桶 → 视频按桶生成，缺口由环境音填充（绝不拉伸旁白）
     if diff < -0.5:
@@ -293,31 +277,33 @@ def main():
         return 1
 
     # 遍历镜头，测量旁白时长
-    audio_dir = os.path.join(ep, '资产', '音频')
+    registered_audio = audio_targets(ep)
     timeline = []
     current_time = 0.0
     missing_audio = []
 
+    media = EpisodeMedia(ep)
+    previous = load_y(os.path.join(ep, '时间轴.yaml'), missing_ok=True) or {}
+    previous_shots = {s.get('shot'): s for s in previous.get('shots') or []}
     for shot in shots:
         shot_id = shot.get('id', '')
-        vo_text = (shot.get('audio') or {}).get('voice_over') or ''
-        vo_file = os.path.join(audio_dir, f'{args.voice_prefix}{shot_id}.wav')
-
-        # 测量旁白时长
-        vo_dur = 0.0
-        vo_exists = os.path.exists(vo_file)
-        if vo_exists:
-            vo_dur = get_audio_duration(vo_file) or 0.0
-        expects_narration = bool(vo_text) or bool((shot.get('audio') or {}).get('dialogue'))
-        if not expects_narration:
-            # 【L3 空镜感知】无旁白/对白（空镜或纯原生音频镜头）：本就不产 旁白_*.wav，
-            #   不计入「缺失」、不催 tts.py；时长以分镜 duration_s 为基准（原生音频镜头由视频原生桶决定）。
-            vo_dur = float(shot.get('duration_s', min_dur) or min_dur)
-        elif not vo_exists or vo_dur <= 0:
-            missing_audio.append(shot_id)
-            # 缺失时用分镜设定的 duration_s 作为估算
-            vo_dur = float(shot.get('duration_s', min_dur) or min_dur)
-            print(f'  [{shot_id}] ⚠️ 旁白音频缺失，用分镜时长 {vo_dur}s 估算')
+        audio = shot.get('audio') or {}
+        vo_text = audio.get('voice_over') or ''
+        declared = registered_audio.get(shot_id, {})
+        voice, dialogue = shot_tracks(ep, shot_id, declared, audio, voice_prefix=args.voice_prefix,
+                                      native=shot_intends_native_audio(shot))
+        durations = {}
+        for key, path in [('voice_over_file', voice), ('dialogue_file', dialogue)]:
+            if path:
+                dur = get_audio_duration(os.path.join(ep, path)) or 0.0
+                if dur:
+                    durations[key] = dur
+                else:
+                    missing_audio.append(f'{shot_id}（{path}）')
+        expects_narration = bool(voice or dialogue)
+        voice_duration = durations.get('voice_over_file', 0.0)
+        dialogue_duration = durations.get('dialogue_file', 0.0)
+        vo_dur = max(voice_duration, dialogue_duration) or float(shot.get('duration_s', min_dur) or min_dur)
 
         # 读取音画对齐源头字段（全部可选，向后兼容）
         bucket = shot.get('target_duration_bucket')
@@ -342,12 +328,21 @@ def main():
         ambient_fill_s = round(target_dur - vo_dur, 3) if method == 'ambient_fill' and target_dur > vo_dur else None
         beat_alignment = 'beat_markers' if beat_markers else None
 
+        try:
+            original = media.original_video(shot_id, previous_shots.get(shot_id))
+        except ValueError as exc:
+            print(f'[错误] {exc}')
+            return 1
+        original_rel = os.path.relpath(original, ep).replace(os.sep, '/') if original else None
         timeline.append({
             'shot': shot_id,
             'shot_type': shot_type or None,
             'voice_over_text': vo_text,
-            'voice_over_file': f'资产/音频/{args.voice_prefix}{shot_id}.wav',
-            'voice_over_duration_s': round(vo_dur, 3),
+            'voice_over_file': voice,
+            'dialogue_file': dialogue,
+            'dialogue_text': audio.get('dialogue') or '',
+            'dialogue_duration_s': round(dialogue_duration, 3),
+            'voice_over_duration_s': round(voice_duration, 3),
             'video_target_duration_s': round(target_dur, 3),
             'video_adjustment': method,
             'split_count': split_count if split_count > 1 else None,
@@ -356,7 +351,8 @@ def main():
             'beat_alignment': beat_alignment,
             'native_audio': native_audio or None,
             # direct/ambient_fill：视频按桶直出无需 adjust，自动填充原始视频路径；其余方式由 adjust_video_duration 填写
-            'video_source': _find_original_video(ep, shot_id) if method in ('direct', 'ambient_fill') else None,
+            'video_original': original_rel,
+            'video_source': original_rel if original and os.path.isfile(original) and method in ('direct', 'ambient_fill') else None,
             'start_time_s': start,
             'end_time_s': end,
             'note': note,
@@ -373,7 +369,7 @@ def main():
     print(f'总时长: {total_dur}s ({total_dur/60:.1f}min)')
     if missing_audio:
         print(f'⚠️ 缺失旁白音频的镜头: {", ".join(missing_audio)}')
-        print('   请先运行: python scripts/tts.py <项目> --all 生成全部旁白')
+        print('   请按任务补齐旁白或对白，然后重建时间轴。')
 
     # 写入时间轴.yaml
     timeline_file = os.path.join(ep, '时间轴.yaml')

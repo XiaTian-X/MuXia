@@ -84,12 +84,34 @@ def check_status_evidence(proj, ep, ep_name, st, cur, errors):
             errors.append(f'{ep_name}: 状态「已发布」但 成片记录.yaml 不存在')
 
 
+def untouched_episode_template(proj, ep_name, filename):
+    """显式 S0 可以放行独立项目里尚未编辑的母本副本，不影响真实进度证据。"""
+    from _common import yaml_or_exit
+    if not os.path.isfile(os.path.join(proj, 'MANIFEST.yaml')):
+        return False
+    root = os.path.join(proj, '02_执行')
+    template = os.path.join(root, '_集模板', filename)
+    if not os.path.isfile(template):
+        return False
+    yaml = yaml_or_exit()
+    try:
+        with open(template, encoding='utf-8') as file:
+            reference = file.read()
+        return (is_placeholder(reference) and
+                load(os.path.join(root, ep_name, filename)) ==
+                yaml.safe_load(reference.replace('第XX集', ep_name)))
+    except (OSError, yaml.YAMLError):
+        return False
+
+
 def check_episode(proj, ep_name, manifest, stage, errors, warns):
     ep = os.path.join(proj, '02_执行', ep_name)
     required = ['状态.yaml', '分镜.yaml', '任务.yaml']
     if stage in ('S0', 'S1'):
         # S0/S1 阶段集执行层可能尚未建立：三件套全缺属正常，不报错（内容层由 check_script/check_content_refs 负责）
         if not any(os.path.exists(os.path.join(ep, r)) for r in required):
+            return
+        if stage == 'S0' and all(untouched_episode_template(proj, ep_name, r) for r in required):
             return
     for req in required:
         if not os.path.exists(os.path.join(ep, req)):
@@ -366,7 +388,7 @@ def check_platform_registered(proj, errors, warns):
         errors.append('平台.yaml 无任何平台登记 access（S0 平台接入未完成）→ 至少一个平台填 access'
                       '（连接器/MCP / CLI / API / 手动 / 本平台内置）')
 
-def check_confirmations(proj, errors, warns):
+def check_confirmations(proj, errors, warns, stage=None):
     """A2：用户确认留痕校验。缺文件 → warn（旧/轻量项目放行，向后兼容）；
     有文件 → 按**实际进度证据**强制对应段留痕（只要求项目已真正到达的阶段，不误伤在制项目）：
       需求引导（剧集总览已填实）/ 剧本确认（存在非占位剧本）/ 分镜确认（分镜有镜头）/ 成片确认（成片/*.mp4 存在）。
@@ -433,7 +455,8 @@ def check_confirmations(proj, errors, warns):
         sp = os.path.join(exec_dir, ep_name, '分镜.yaml')
         if os.path.exists(sp):
             try:
-                if (load(sp) or {}).get('shots'):
+                if (load(sp) or {}).get('shots') and not (
+                        stage == 'S0' and untouched_episode_template(proj, ep_name, '分镜.yaml')):
                     ok, ag = ep_confirmed('分镜确认', ep_name)
                     if not ok:
                         errors.append(f'确认记录.分镜确认 缺 {ep_name} 留痕（分镜已成但无用户确认记录）')
@@ -502,6 +525,15 @@ def main():
         print('[错误] 未找到 MANIFEST.yaml（项目或模板均无）'); return 1
     manifest = load(mf)
     errors, warns = [], []
+    overview_path = os.path.join(proj, '01_内容', '剧集总览', '剧集总览.yaml')
+    try:
+        from _common import project_aspect
+        overview = load(overview_path)
+        if not isinstance(overview, dict):
+            raise ValueError('须为映射')
+        project_aspect(overview.get('project') or {})
+    except Exception as exc:
+        errors.append(f'剧集总览.yaml 无法读取：{exc}')
 
     # 剧本校验
     exec_dir = os.path.join(proj, '02_执行')
@@ -524,7 +556,7 @@ def main():
     check_platform_registered(proj, errors, warns)
 
     # A2：用户确认留痕校验（缺文件 warn 放行；有文件按进度证据强制）
-    check_confirmations(proj, errors, warns)
+    check_confirmations(proj, errors, warns, args.stage)
 
     # 分镜原生音频意图 ↔ 平台能力 一致性告警（D2 乙为主）
     check_native_audio_consistency(proj, warns)

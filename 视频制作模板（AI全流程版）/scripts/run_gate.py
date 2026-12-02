@@ -12,9 +12,9 @@ run_gate.py — 执行 Gate 审查（G0-G6）并写回结果
   2. 读取被审查文件/数据源（分镜/状态/资产目录）
   3. 输出检查清单 + 生成判定模板（agent 逐条填 pass/fail）
   4. --apply 将判定结果写回状态.yaml gates 与审查记录（闭环）
-退出码: 0=全部通过, 1=审查执行/证据/红线校验不合格（A1红线拒agent、B1 note无证据、B4存疑拒agent、空items、记录项未覆盖规则全集、review_note空等）, 2=有返工项
+退出码: 0=判定表已准备或本次审查对象通过（单资产仍须整批签核）, 1=审查执行/证据/红线校验不合格（A1红线拒agent、B1 note无证据、B4存疑拒agent、空items、记录项未覆盖规则全集、review_note空等）, 2=有返工项
 """
-import os, sys, argparse, datetime, shlex
+import os, sys, argparse, datetime, hashlib, shlex
 
 def _yaml_or_exit():
     try:
@@ -29,9 +29,9 @@ def load(path):
     with open(path, encoding='utf-8') as f:
         return yaml.safe_load(f)
 
-def save(path, data):
+def save(path, data, mode='w'):
     yaml = _yaml_or_exit()
-    with open(path, 'w', encoding='utf-8') as f:
+    with open(path, mode, encoding='utf-8') as f:
         yaml.safe_dump(data, f, allow_unicode=True, sort_keys=False)
 
 def _leading_comment_header(text):
@@ -48,7 +48,7 @@ def _leading_comment_header(text):
         header.pop()
     return '\n'.join(header)
 
-def update_gate_status(status_file, gate, status, date, record_path=None):
+def update_gate_status(status_file, gate, status, date, record_path=None, asset_key=None):
     """结构化更新 状态.yaml 的 gates.{gate}，保留 records 等已有字段，幂等可重复调用。
     改用 yaml.load/dump 而非文本正则，避免内联格式与展开格式冲突导致 YAML 解析错误。
     口径说明：yaml.dump 无法保留行内注释，故 body 内联注释在首次写回后会丢失；
@@ -68,6 +68,12 @@ def update_gate_status(status_file, gate, status, date, record_path=None):
         records = entry.setdefault('records', [])
         if record_path not in records:
             records.append(record_path)
+        if asset_key is None:
+            entry['active_records'] = {'整批': record_path}
+        else:
+            current = entry.setdefault('active_records', {})
+            current.pop('整批', None)
+            current[asset_key] = record_path
     gates[gate] = entry
     body = yaml.dump(data, allow_unicode=True, sort_keys=False, default_flow_style=False)
     with open(status_file, 'w', encoding='utf-8') as f:
@@ -117,13 +123,53 @@ def gate_command(args, ep_name):
     return command
 
 
-def gen_record_path(proj, ep_name, gate, record=None):
-    """判定模板路径：默认 05_审查/记录/{集}_{gate}.yaml（gate 形如 G0）"""
+def gen_record_path(proj, ep_name, gate, record=None, asset=None):
+    """整批使用标准文件名。单资产默认各用一份表，兼容旧版已建的单资产表。"""
+    if record:
+        return record
     rec_dir = os.path.join(proj, '05_审查', '记录')
     os.makedirs(rec_dir, exist_ok=True)
-    return record or os.path.join(rec_dir, f'{ep_name}_{gate}.yaml')
+    stem = os.path.join(rec_dir, f'{ep_name}_{gate}')
+    default = stem + '.yaml'
+    if os.path.isfile(default):
+        try:
+            old = load(default)
+        except Exception:
+            old = None
+        if isinstance(old, dict) and old.get('asset'):
+            if old['asset'] == asset:
+                return default
+            if not asset:
+                return stem + '_整批.yaml'
+    if not asset:
+        return default
+    key = hashlib.sha256(os.path.normpath(asset).encode('utf-8')).hexdigest()[:16]
+    return f'{stem}_{os.path.basename(asset)}_{key}.yaml'
 
-def _collect_target_media(proj, ep_name, gate_rule):
+
+def read_matching_record(path, proj, episode, gate, asset):
+    """自定义路径按表内集号和 Gate 确认归属，避免同一路径被另一集误用。"""
+    try:
+        record = load(path)
+    except Exception as exc:
+        print(f'[错误] 无法读取判定表 {path}: {exc}')
+        return None
+    canonical = os.path.join(proj, '05_审查', '记录', f'{episode}_{gate}.yaml')
+    standard_name = os.path.realpath(path) == os.path.realpath(canonical)
+    if not isinstance(record, dict) or not record.get('items'):
+        print(f'[错误] 判定表为空或缺少检查项，原文件已保留: {path}')
+        return None
+    for field, expected in [('episode', episode), ('gate', gate)]:
+        if record.get(field, expected if standard_name else None) != expected:
+            print(f'[错误] 判定表 {field} 与本次 {episode}/{gate} 不符，原文件已保留: {path}')
+            return None
+    if asset is not None and record.get('asset') != asset:
+        print(f'[错误] 判定表已用于其他审查对象，请为新对象选择独立的 --record 路径: {path}')
+        return None
+    return record
+
+
+def collect_target_media(proj, ep_name, gate_rule):
     """C2：解析 gate 规则的 target（目录/文件/glob，含 {第XX集}/{角色名} 占位）→ 候选媒体文件绝对路径列表。
     非媒体(.yaml/.fountain)由 media_fingerprint 按扩展名过滤；此处只负责把目录/glob 展开为文件。"""
     import glob as _g
@@ -143,6 +189,16 @@ def _collect_target_media(proj, ep_name, gate_rule):
         elif os.path.isfile(tp):
             files.append(tp)
     return files
+
+def matching_assets(proj, ep_name, asset, candidates):
+    """支持集内或项目相对路径，以及能唯一匹配规则目标的文件名。"""
+    value = os.path.normpath(str(asset).replace('\\', '/'))
+    project = os.path.abspath(proj)
+    episode = os.path.join(project, '02_执行', ep_name)
+    valid = {os.path.realpath(os.path.join(episode, value)), os.path.realpath(os.path.join(project, value))}
+    return list(dict.fromkeys(p for p in candidates if os.path.realpath(p) in valid
+                             or (value == os.path.basename(value) and os.path.basename(p) == value)))
+
 
 def run_checklist(proj, ep, ep_name, gate, args):
     """输出清单并生成判定模板"""
@@ -187,15 +243,20 @@ def run_checklist(proj, ep, ep_name, gate, args):
                       'fail_criteria': it['fail'], 'require_human': rh,
                       'result': None, 'note': None})
 
-    rec_path = gen_record_path(proj, ep_name, args.gate, args.record)
+    rec_path = gen_record_path(proj, ep_name, args.gate, args.record, args.asset)
     template = {'episode': ep_name, 'gate': args.gate, 'date': today,
                 'asset': args.asset,
                 'reviewer': None, 'review_type': None, 'review_completed': False,
                 'review_time': None, 'review_note': None,
                 'items': items}
-    save(rec_path, template)
-    print()
-    print(f'判定模板已生成: {rec_path}')
+    try:
+        save(rec_path, template, mode='x')
+    except FileExistsError:
+        if read_matching_record(rec_path, proj, ep_name, gate, args.asset) is None:
+            return 1
+        print(f'续用已有判定表，已填写的结论和证据均保留: {rec_path}')
+    else:
+        print(f'判定模板已生成: {rec_path}')
     print('下一步（强制审查执行 + 实事求是）：')
     print('  1. 逐项查看被审查资产（图片/视频/音频/成片），对照 pass/fail 标准判定')
     print('  2. 每条 result 填写具体判定依据 note（如：查看S01_01_v1.png，人物/场景/构图符合分镜，无变形）')
@@ -217,12 +278,14 @@ def apply_results(proj, ep, ep_name, gate, args):
     - 审查记录必须填写 review_note（审查综述：审查了哪些资产、确认了什么）
     - 伪造默认文案（如"自动化审查通过"）会被拦截
     """
-    rec_path = gen_record_path(proj, ep_name, gate, args.record)
+    rec_path = gen_record_path(proj, ep_name, gate, args.record, args.asset)
     if not os.path.exists(rec_path):
         print(f'[错误] 判定模板不存在: {rec_path}')
         print(f'请先运行: {gate_command(args, ep_name)} 生成模板并回填 result')
         return 1
-    rec = load(rec_path)
+    rec = read_matching_record(rec_path, proj, ep_name, gate, args.asset)
+    if rec is None:
+        return 1
 
     # 强制审查执行校验
     if not args.reviewer:
@@ -280,7 +343,7 @@ def apply_results(proj, ep, ep_name, gate, args):
     # 正常 run_checklist 会按规则填充 items；此处拦截被清空/规则无 items 的异常记录。
     if not rec.get('items'):
         print(f'[错误] 判定记录 items 为空：无可判定项（疑似模板被清空，或 {gate} 规则无 items）')
-        print(f'  请重跑生成判定表后逐项回填: {gate_command(args, ep_name)}')
+        print('  请按本 Gate 的规则补齐原表，或指定新的 --record 路径生成完整表。')
         return 1
 
     # 【A1 加固·#7b】记录项须覆盖规则全集：防止从判定记录里删掉检查项（尤其红线项）以「少审」蒙混。
@@ -298,7 +361,7 @@ def apply_results(proj, ep, ep_name, gate, args):
                 print(f'[错误] 判定记录缺少规则要求的检查项: {", ".join(missing)}')
                 if miss_human:
                     print(f'  其中含红线项（require_human）: {", ".join(miss_human)} —— 删项不能免审')
-                print(f'  请重跑生成完整判定表后逐项回填: {gate_command(args, ep_name)}')
+                print('  请补上缺少的规则项，或指定新的 --record 路径生成完整表后逐项填写。')
                 return 1
     except Exception:
         pass
@@ -335,34 +398,53 @@ def apply_results(proj, ep, ep_name, gate, args):
             print(f'  - {n}')
         return 1
 
-    # 审查信息写回记录
+    # 逐个资产签核只绑定该文件；整批签核记录本次清点到的全部目标媒体。
+    from _common import media_fingerprint
+    rules_path = find_rules_file(proj)
+    if not rules_path:
+        return 1
+    rule = ((load(rules_path) or {}).get('gates') or {}).get(gate)
+    if not rule:
+        print(f'[错误] 未找到 {gate} 的审查规则')
+        return 1
+    targets = collect_target_media(proj, ep_name, rule)
+    asset = rec.get('asset')
+    asset_key = None
+    if asset:
+        targets = matching_assets(proj, ep_name, asset, targets)
+        if len(targets) != 1:
+            print(f'[错误] 单资产未唯一匹配 {ep_name}/{gate} 的实际对象：{asset}')
+            return 1
+        asset_key = os.path.relpath(targets[0], proj).replace(os.sep, '/')
+    rec['asset_key'] = asset_key
+    rec['review_scope'] = 'asset' if asset else 'batch'
+    rec['asset_fingerprint'] = media_fingerprint(targets, base=proj)
+    from _common import FINGERPRINT_MEDIA_EXTS
+    expected_media = {os.path.relpath(path, proj).replace(os.sep, '/') for path in targets
+                      if path.lower().endswith(FINGERPRINT_MEDIA_EXTS) and '_watermark_check' not in path}
+    if expected_media != set(rec['asset_fingerprint']):
+        print('[错误] 无法读取待审媒体的内容指纹')
+        return 1
     rec['reviewer'] = args.reviewer
     rec['review_type'] = 'agent' if reviewer_norm in ('agent', 'ai') else 'human'
     rec['review_completed'] = True
     rec['review_time'] = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
-
-    # C2：记录被审媒体资产「内容指纹」（抗 mtime 篡改）；供 pre_deliver 复核审查后资产是否被改动。
-    # 只对**新版记录**写入；存量旧记录无此字段 → pre_deliver 跳过（向后兼容）。失败不阻断审查写回。
-    try:
-        from _common import media_fingerprint
-        rules_path = find_rules_file(proj)
-        g_rule = ((load(rules_path) or {}).get('gates') or {}).get(gate) if rules_path else {}
-        media = _collect_target_media(proj, ep_name, g_rule or {})
-        fp = media_fingerprint(media, base=proj)
-        if fp:
-            rec['asset_fingerprint'] = fp
-            rec['asset_fingerprint_note'] = '被审媒体资产内容指纹（size+头尾sha256，抗mtime篡改）；pre_deliver 复核审查后是否被改'
-    except Exception:
-        pass
-
     save(rec_path, rec)
 
     passed = all(it['result'] == 'pass' for it in rec['items'])
-    status = '通过' if passed else '返工'
+    verdict = '通过' if passed else '返工'
+    status = '执行中' if asset and passed else verdict
 
     # 1) 写回状态.yaml gates（结构化更新，保留 records，幂等）
     status_file = os.path.join(ep, '状态.yaml')
-    update_gate_status(status_file, gate, status, rec.get('date'), record_path=rec_path)
+    # 保留项目外绝对路径；项目内使用相对项目根的路径，项目移动后仍可续审。
+    full_path = os.path.realpath(rec_path)
+    try:
+        relative = os.path.relpath(full_path, os.path.realpath(proj))
+    except ValueError:  # Windows 跨盘符
+        relative = full_path
+    portable = full_path if relative.split(os.sep)[0] == '..' else relative
+    update_gate_status(status_file, gate, status, rec.get('date'), record_path=portable, asset_key=asset_key)
 
     # 2) 追加到审查总记录 05_审查/记录/{集}_gate.yaml
     log_path = os.path.join(proj, '05_审查', '记录', f'{ep_name}_gate.yaml')
@@ -371,7 +453,10 @@ def apply_results(proj, ep, ep_name, gate, args):
     log['records'].append({
         'rec': f'{gate}-{datetime.date.today().strftime("%m%d")}',
         'date': rec.get('date'), 'gate': gate, 'asset': rec.get('asset'),
-        'verdict': status,
+        'verdict': verdict, 'asset_key': asset_key, 'review_scope': rec['review_scope'],
+        'asset_fingerprint': rec['asset_fingerprint'],
+        'review_completed': True, 'review_time': rec['review_time'],
+        'reviewer': rec['reviewer'], 'review_type': rec['review_type'], 'review_note': rec['review_note'],
         'fail_items': [it['id'] for it in rec['items'] if it['result'] == 'fail'],
         'notes': [it['note'] for it in rec['items'] if it.get('note')],
     })
@@ -384,7 +469,10 @@ def apply_results(proj, ep, ep_name, gate, args):
     if fails:
         print(f'[返工] {len(fails)} 项未通过: {", ".join(fails)}')
         return 2
-    print('[通过] 全部检查项通过，可进入下一阶段')
+    if asset:
+        print('[单资产通过] 本关仍待整批签核。全部资产就绪后，不带 --asset 生成并应用整批判定表。')
+    else:
+        print('[通过] 全部检查项通过，可进入下一阶段')
     return 0
 
 def main():
@@ -407,7 +495,10 @@ def main():
     ep_name = os.path.basename(ep)
 
     if args.apply:
-        return apply_results(proj, ep, ep_name, args.gate, args)
+        from _common import file_lock
+        # 同一集不同资产/关卡可并行复核，状态和汇总的读改写按集串行。
+        with file_lock(os.path.join(ep, '.gate.lock')):
+            return apply_results(proj, ep, ep_name, args.gate, args)
     return run_checklist(proj, ep, ep_name, args.gate, args)
 
 if __name__ == '__main__':

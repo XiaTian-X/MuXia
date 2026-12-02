@@ -23,7 +23,8 @@ import os, sys, argparse, json, subprocess, tempfile
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir  # noqa: E402
+from _audio import audio_targets, shot_tracks
+from _common import load_y, find_episode_dir, shot_intends_native_audio  # noqa: E402
 
 MIN_DURATION_S = 0.5
 MIN_SAMPLE_RATE = 16000
@@ -99,32 +100,6 @@ def detect_volume_and_silence(path):
         return mean_vol, max_vol, silence_duration
     except Exception:
         return None, None, 0.0
-
-
-def find_audio(ep, shot_id):
-    """查找镜头的音频文件"""
-    audio_dir = os.path.join(ep, '资产', '音频')
-    if not os.path.isdir(audio_dir):
-        return None
-    import re
-    m = re.search(r'(\d+)', shot_id)
-    num = m.group(1) if m else shot_id
-    # 命名约定：旁白_镜头01.wav, S01_01.wav
-    candidates = [
-        f'旁白_{shot_id}.wav',
-        f'旁白_{shot_id}.mp3',
-        f'S01_{num}.wav',
-        f'S01_{num}.mp3',
-    ]
-    for c in candidates:
-        p = os.path.join(audio_dir, c)
-        if os.path.exists(p):
-            return p
-    # 兜底：目录中含镜头编号的音频
-    for f in sorted(os.listdir(audio_dir)):
-        if f.lower().endswith(('.wav', '.mp3', '.aac', '.m4a')) and (num in f or shot_id in f):
-            return os.path.join(audio_dir, f)
-    return None
 
 
 def count_speech_chars(text):
@@ -266,6 +241,9 @@ def main():
     shots = story.get('shots', [])
     if args.shot:
         shots = [s for s in shots if s.get('id') == args.shot]
+        if not shots:
+            print(f'[错误] 分镜未登记 {args.shot}')
+            return 2
 
     if not ffprobe_available():
         print('[错误] 未检测到 ffprobe/ffmpeg，无法进行音频质检')
@@ -277,36 +255,36 @@ def main():
     print()
 
     all_issues, all_warns = [], []
-    report = {'strict': args.strict, 'items': {}}
+    report = {'strict': args.strict, 'shot_filter': args.shot, 'items': {}}
 
+    registered = audio_targets(ep)
     for shot in shots:
-        shot_id = shot.get('id', '')
+        shot_id = shot['id']
         aud = shot.get('audio') or {}
-        # 【空镜感知】无旁白(voice_over)且无对白(dialogue) → 本镜头无 TTS 旁白音频，旁白质检 N/A，跳过。
-        #   （原生环境音/静音镜头不产 旁白_*.wav；旁白剧镜头有 voice_over/dialogue 仍走原检查）
-        if not (aud.get('voice_over') or aud.get('dialogue')):
-            report['items'][shot_id] = {'issues': [], 'warns': [],
-                                        'meta': {'skipped': '无旁白/对白（空镜或原生音频）',
-                                                 'ambient_source': aud.get('ambient_source')}}
-            print(f'--- {shot_id} --- [跳过] 无旁白/对白（空镜或原生音频），旁白质检 N/A')
+        voice, dialogue = shot_tracks(ep, shot_id, registered.get(shot_id, {}), aud, native=shot_intends_native_audio(shot))
+        if not voice and not dialogue:
+            report['items'][shot_id] = {'issues': [], 'warns': [], 'meta': {'skipped': '无独立声轨'}}
             continue
-        audio_path = find_audio(ep, shot_id)
-        issues, warns, meta = check_one(audio_path or '', shot_id, strict=args.strict)
+        shot_issues, shot_warns, track_meta = [], [], {}
+        for label, path in [('旁白', voice), ('对白', dialogue)]:
+            if path:
+                issues, warns, meta = check_one(os.path.join(ep, path), f'{shot_id} {label}', strict=args.strict)
+                meta['file'] = path
+                track_meta[label] = meta
+                shot_issues.extend(issues)
+                shot_warns.extend(warns)
         if args.strict:
-            issues = issues + warns
-            warns = []
-        all_issues += issues
-        all_warns += warns
-        report['items'][shot_id] = {'issues': issues, 'warns': warns, 'meta': meta}
-        print(f'--- {shot_id} ---')
-        if audio_path:
-            print(f'  文件: {os.path.basename(audio_path)} ({meta.get("size_kb","?")}KB, {meta.get("duration_s","?")}s, {meta.get("sample_rate","?")}Hz)')
-        for i in issues:
-            print(f'  [FAIL] {i}')
-        for w in warns:
-            print(f'  [warn] {w}')
-        if not issues and not warns:
-            print('  ✅ 技术参数通过')
+            shot_issues.extend(shot_warns)
+            shot_warns.clear()
+        all_issues.extend(shot_issues)
+        all_warns.extend(shot_warns)
+        report['items'][shot_id] = {'issues': shot_issues, 'warns': shot_warns, 'tracks': track_meta,
+                                    'meta': track_meta.get('旁白') or track_meta.get('对白')}
+        print(f'--- {shot_id} --- ' + '、'.join(m['file'] for m in track_meta.values()))
+        for msg in shot_issues:
+            print(f'  [FAIL] {msg}')
+        for msg in shot_warns:
+            print(f'  [warn] {msg}')
 
     # 音量一致性检查（所有镜头 mean_volume 差异 >10dB = FAIL）
     vols = []

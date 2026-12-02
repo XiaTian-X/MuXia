@@ -53,6 +53,8 @@ def run(*a):
 
 def gen_full_record():
     """生成判定表并回填为「全项合规」（含证据指向的 note），供各场景改写。"""
+    if os.path.exists(rec_path):
+        os.remove(rec_path)  # 独立夹具需要全新的规则表；生产命令重跑会续用已有表。
     r = run("--gate", "G2", "--episode", "第01集")
     assert r.returncode == 0, f"run_checklist 失败: {r.stdout}\n{r.stderr}"
     rec = yaml.safe_load(open(rec_path, encoding="utf-8"))

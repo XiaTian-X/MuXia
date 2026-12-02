@@ -6,7 +6,7 @@ project:
   name: （填写项目名）
   genre: （如：治愈系生活短剧）
   platforms: [（如：B站）, （如：抖音）]
-  main_aspect: 16:9          # 16:9 或 9:16，全系列不变
+  main_aspect: "16:9"          # 16:9 或 9:16，全系列不变
   episode_duration: （如：50s）
   planned_episodes: （如：12）
   budget_per_episode: （如：XX积分）

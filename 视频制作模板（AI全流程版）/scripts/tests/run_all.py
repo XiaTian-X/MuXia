@@ -1,18 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""门禁加固回归测试统一入口（B4 / C4）
+"""视频制作模板回归测试统一入口。
 
-用法：
-    python scripts/tests/run_all.py            # 跑本目录下全部 test_*.py
-    python scripts/tests/run_all.py -v         # 同时打印每个测试的完整输出
-
-说明：
-  - 这些测试验证「流程漏洞修复」中 B4（关键帧 vs 角色参考图 感知哈希粗判）与
-    C4（跨集角色一致性）的行为，及其向后兼容/降级路径。
-  - **依赖 Pillow（可选）**：未安装时各测试自动 SKIP（exit 0），本入口汇总为「整体跳过」，
-    不视为失败——与模板「仅 pyyaml 为硬依赖、Pillow 可选、缺则优雅降级」的原则一致。
-  - 测试全程在系统临时目录构造夹具，**不读写任何存量项目**。
-退出码：0=全部通过或整体跳过；1=有测试失败。
+运行 python scripts/tests/run_all.py，使用 -v 显示每套测试的输出。
+各套测试在临时目录创建项目，覆盖初始化、审查、选材、音视频与交付。
+图像测试使用 Pillow，真实音视频测试使用 FFmpeg 和 ffprobe。
 """
 import os, sys, subprocess, glob
 
@@ -32,7 +24,7 @@ def pillow_available():
 
 def main():
     tests = sorted(glob.glob(os.path.join(TESTS_DIR, "test_*.py")))
-    print("===== 门禁加固回归测试（B4/C4/R 系列）=====")
+    print("===== 视频制作模板回归测试=====")
     if not pillow_available():
         print("[提示] 未检测到 Pillow（可选依赖）→ 依赖它的 B4/C4 视觉测试将各自 SKIP；不依赖 Pillow 的测试照常运行。")
 
@@ -61,7 +53,7 @@ def main():
     if failed:
         print("❌ 有测试失败：" + ", ".join(failed))
         return 1
-    print("✅ 全部通过" + ("（部分因缺 Pillow 跳过）" if skipped else ""))
+    print("✅ 全部通过" + ("（部分因缺少可选测试依赖而跳过）" if skipped else ""))
     return 0
 
 

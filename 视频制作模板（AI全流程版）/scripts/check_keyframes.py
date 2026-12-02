@@ -22,9 +22,9 @@ import os, sys, argparse, json, subprocess
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir, image_consistency_suspect  # noqa: E402
+from _common import EpisodeMedia, load_y, find_episode_dir, image_consistency_suspect  # noqa: E402
 
-ASPECTS = {'16:9': 16/9, '9:16': 9/16, '4:3': 4/3, '1:1': 1.0, '3:4': 3/4}
+from _common import ASPECTS, project_aspect
 MIN_FILE_SIZE_KB = 10  # 最小文件大小，低于此视为生成失败
 
 
@@ -54,27 +54,6 @@ def get_image_info(path):
         return None
     except Exception:
         return None
-
-
-def find_keyframe(ep, shot_id):
-    """查找镜头的关键帧文件"""
-    kf_dir = os.path.join(ep, '资产', '关键帧')
-    if not os.path.isdir(kf_dir):
-        return None
-    import re
-    m = re.search(r'(\d+)', shot_id)
-    num = m.group(1) if m else shot_id
-    # 命名约定：S01_01_v1.png, S01_01_OK.png
-    for suffix in ['_OK.png', '_v1.png', '_v2.png', '_v3.png', '.png']:
-        for prefix in [f'S01_{num}', f'S{num}']:
-            p = os.path.join(kf_dir, f'{prefix}{suffix}')
-            if os.path.exists(p):
-                return p
-    # 兜底：目录中含镜头编号的png/jpg
-    for f in sorted(os.listdir(kf_dir)):
-        if f.lower().endswith(('.png', '.jpg', '.jpeg', '.webp')) and num in f:
-            return os.path.join(kf_dir, f)
-    return None
 
 
 def check_one(path, shot_id, aspect, strict=False):
@@ -148,13 +127,20 @@ def main():
 
     # 读取项目主画幅
     ov = load_y(os.path.join(proj, '01_内容', '剧集总览', '剧集总览.yaml')) or {}
-    aspect = (ov.get('project') or {}).get('main_aspect') or '16:9'   # 默认与 quality_check/init_project 一致（16:9）
+    try:
+        aspect = project_aspect(ov.get('project') or {})
+    except ValueError as exc:
+        print(f'[FAIL] {exc}')
+        return 2
 
     # 读取分镜获取镜头列表
     story = load_y(os.path.join(ep, '分镜.yaml')) or {}
     shots = story.get('shots', [])
     if args.shot:
         shots = [s for s in shots if s.get('id') == args.shot]
+        if not shots:
+            print(f'[错误] 分镜未登记 {args.shot}')
+            return 2
 
     if not ffprobe_available():
         print('[警告] 未检测到 ffprobe，图片信息检测将跳过（仅检查文件存在性和大小）')
@@ -164,8 +150,9 @@ def main():
     print()
 
     all_issues, all_warns = [], []
-    report = {'aspect': aspect, 'strict': args.strict, 'items': {}, 'consistency_suspect': []}
+    report = {'aspect': aspect, 'strict': args.strict, 'shot_filter': args.shot, 'items': {}, 'consistency_suspect': []}
 
+    media = EpisodeMedia(ep)
     for shot in shots:
         shot_id = shot.get('id', '')
         gen = shot.get('generation') or {}
@@ -174,14 +161,22 @@ def main():
         # 【空镜感知】文生视频且无关键帧来源、无角色锚定 → 本镜头不产关键帧，关键帧/锚定质检 N/A，跳过。
         #   触发条件严格（method=文生视频 且 keyframe_source 与 character_anchor 均空），
         #   旁白剧镜头（图生视频/文生图/有 anchor）不受影响，仍走原强制检查。
-        expects_kf = bool(gen.get('keyframe_source')) or bool(anchor) or ('图生' in method) or ('文生图' in method)
+        state_keyframe = media.state.get(shot_id, {}).get('keyframe') or {}
+        expects_kf = (state_keyframe.get('file') or media.keyframes.get(shot_id) or gen.get('keyframe_source')
+                      or anchor or '图生' in method or '文生图' in method)
         if not expects_kf:
             report['items'][shot_id] = {'issues': [], 'warns': [],
                                         'meta': {'skipped': '空镜/文生视频无关键帧', 'method': method}}
             print(f'--- {shot_id} --- [跳过] 文生视频且无关键帧来源/角色锚定（空镜），关键帧质检 N/A')
             continue
-        kf_path = find_keyframe(ep, shot_id)
-        issues, warns, meta = check_one(kf_path or '', shot_id, aspect, strict=args.strict)
+        try:
+            kf_path = media.keyframe(shot_id)
+            issues, warns, meta = check_one(kf_path or '', shot_id, aspect, strict=args.strict)
+            if kf_path:
+                meta['file'] = os.path.relpath(kf_path, ep).replace(os.sep, '/')
+        except ValueError as exc:
+            kf_path = None
+            issues, warns, meta = [str(exc)], [], {}
         # 【强制】参考图锚定检查：关键帧必须声明 character_anchor（角色参考图），否则人物一致性无法保证
         if not anchor:
             issues.append(f'{shot_id}: 关键帧未声明角色参考图锚定（generation.character_anchor 缺失）——人物与角色卡一致性无法保证，须用角色参考图锚定生成或补声明')

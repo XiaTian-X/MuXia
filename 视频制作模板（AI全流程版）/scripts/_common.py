@@ -6,6 +6,49 @@ _common.py — 模板脚本公共模块（借鉴 libtv-skills 的 _common.py 设
 """
 import os, sys, shutil, subprocess, time, re, hashlib
 
+from contextlib import contextmanager
+
+
+@contextmanager
+def file_lock(path):
+    """阻塞至取得该路径的跨进程排他锁。保持锁文件稳定，内核在关闭或退出时释放。"""
+    with open(path, 'a+b') as handle:
+        if os.name == 'nt':
+            import errno
+            import msvcrt
+            # Windows 允许从文件起点锁定超出文件长度的区域。
+            handle.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError as exc:
+                    if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                        raise
+                    time.sleep(0.05)
+        else:
+            import fcntl
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+ASPECTS = {'16:9': 16 / 9, '9:16': 9 / 16, '4:3': 4 / 3, '3:4': 3 / 4, '1:1': 1.0}
+# 旧 YAML 裸写 16:9 等会被解析为六十进制整数。
+_LEGACY_ASPECTS = {969: '16:9', 556: '9:16', 243: '4:3', 184: '3:4', 61: '1:1'}
+
+
+def project_aspect(project):
+    """返回明确支持的画幅；缺字段沿用横屏默认值，异常值禁止跳过质检。"""
+    if not isinstance(project, dict):
+        raise ValueError('剧集总览 project 须为映射')
+    value = project.get('main_aspect', '16:9')
+    if type(value) is int:
+        value = _LEGACY_ASPECTS.get(value, value)
+    if not isinstance(value, str) or value.strip() not in ASPECTS:
+        raise ValueError(f'剧集总览 main_aspect 无效：{value!r}，请填写带引号的画幅，如 "16:9"')
+    return value.strip()
+
+
 # 一次性 UTF-8 stdout/stderr 守卫：Windows cmd 默认 GBK，脚本打印 ✅/中文会 UnicodeEncodeError 崩溃。
 # 导入本模块的脚本自动获得 UTF-8 输出（errors='replace' 兜底，不崩溃）。
 for _stream in (sys.stdout, sys.stderr):
@@ -438,6 +481,170 @@ def create_episode_dirs(episode_dir):
         '资产/音频', '成片', '审查/留证',
     ):
         os.makedirs(os.path.join(episode_dir, subdir), exist_ok=True)
+
+
+# 镜头资产在各阶段使用同一登记与回退规则。目录回退仅用于没有文件登记的旧项目。
+_MEDIA_NAME = re.compile(
+    r'(?:(?:SC?|V)(?P<scene>\d+)_(?P<shot>\d+)|(?:镜头|S)(?P<short>\d+))'
+    r'(?:_(?:(?P<generation>\d+)_OK|(?P<ok>OK)|v(?P<version>\d+)|(?P<adjusted>adj)))?',
+    re.IGNORECASE,
+)
+
+
+def media_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def adaptation_inputs(ep, source, item):
+    return {
+        'source': os.path.relpath(source, ep).replace(os.sep, '/'),
+        'source_sha256': media_sha256(source),
+        'target_s': float(item.get('video_target_duration_s') or 0),
+        'adjustment': item.get('video_adjustment') or 'direct',
+        'native_audio': bool(item.get('native_audio')),
+        'split_count': item.get('split_count'),
+        'slow_factor': item.get('slow_factor'),
+    }
+
+
+def adaptation_matches(inputs, item, output):
+    saved = item.get('video_adaptation') or {}
+    duration = saved.get('output_duration_s')
+    return (isinstance(duration, (int, float)) and duration > 0 and abs(duration - inputs['target_s']) <= 0.5
+            and saved.get('inputs') == inputs and os.path.isfile(output)
+            and saved.get('output_sha256') == media_sha256(output))
+
+
+class EpisodeMedia:
+    """读取本集登记一次；原始视频与剪辑用的已适配视频分别解析。"""
+
+    def __init__(self, ep):
+        self.ep = ep
+        state = load_y(os.path.join(ep, '状态.yaml'), missing_ok=True)
+        story = load_y(os.path.join(ep, '分镜.yaml'), missing_ok=True)
+        tasks = load_y(os.path.join(ep, '任务.yaml'), missing_ok=True)
+        self.state = {s['id']: s for s in state.get('shots') or [] if s.get('id')}
+        self.story = {s['id']: s for s in story.get('shots') or [] if s.get('id')}
+        self.videos, self.keyframes = {}, {}
+        for batch in tasks.get('batches') or []:
+            for task in batch.get('tasks') or []:
+                sid, target = task.get('shot'), task.get('target')
+                if not sid or not isinstance(target, str):
+                    continue
+                method = str(task.get('method') or '').lower()
+                if (target.lower().endswith(('.mp4', '.mov', '.m4v', '.mkv', '.webm'))
+                        or '视频' in method or 'video' in method or '镜头视频' in target):
+                    self.videos.setdefault(sid, target)
+                    if task.get('keyframe'):
+                        self.keyframes.setdefault(sid, task['keyframe'])
+                elif ('关键帧' in target or '关键帧' in str(batch.get('id', ''))
+                      or batch.get('gate') == 'G2'):
+                    self.keyframes[sid] = target
+
+    def _identity(self, sid):
+        number = re.fullmatch(r'(?:镜头|S)?(\d+)', str(sid), re.IGNORECASE)
+        scene_id = self.story.get(sid, {}).get('scene') or self.state.get(sid, {}).get('scene')
+        scene = re.fullmatch(r'(?:SC?|场景)(\d+)', str(scene_id), re.IGNORECASE)
+        return (int(number[1]) if number else None, int(scene[1]) if scene else None)
+
+    def _declared(self, sid, values, directory):
+        for value in values:
+            if not isinstance(value, str) or not value.strip() or value.startswith(('（', '(', '<')):
+                continue
+            value = value.strip().replace('\\', '/')
+            identity = _MEDIA_NAME.fullmatch(os.path.splitext(os.path.basename(value))[0])
+            number, scene = self._identity(sid)
+            if identity and number is not None:
+                if int(identity['shot'] or identity['short']) != number:
+                    raise ValueError(f'{sid} 的登记文件属于另一个镜头：{value}')
+                if scene is not None and identity['scene'] and int(identity['scene']) != scene:
+                    raise ValueError(f'{sid} 的登记文件属于另一个场景：{value}')
+            if '/' not in value:
+                value = os.path.join('资产', directory, value)
+            return os.path.normpath(os.path.join(self.ep, value))
+        return None
+
+    def _legacy(self, sid, directory, extensions, adjusted=False, approved_only=False):
+        number, scene = self._identity(sid)
+        folder = os.path.join(self.ep, '资产', directory)
+        if number is None or not os.path.isdir(folder):
+            return None
+        candidates = []
+        scenes = set()
+        for name in os.listdir(folder):
+            stem, ext = os.path.splitext(name)
+            match = _MEDIA_NAME.fullmatch(stem)
+            if ext.lower() not in extensions or not match or bool(match['adjusted']) != adjusted:
+                continue
+            if approved_only and not (match['ok'] or match['generation']):
+                continue
+            if int(match['shot'] or match['short']) != number:
+                continue
+            if scene is not None and match['scene'] and int(match['scene']) != scene:
+                continue
+            if not os.path.isfile(os.path.join(folder, name)):
+                continue
+            if match['scene']:
+                scenes.add(int(match['scene']))
+            rank = (bool(match['ok'] or match['generation']), int(match['generation'] or match['version'] or 0))
+            candidates.append((rank, os.path.join(folder, name)))
+        if not candidates:
+            return None
+        best = max(rank for rank, _ in candidates)
+        paths = [path for rank, path in candidates if rank == best]
+        if len(paths) > 1 or len(scenes) > 1:
+            raise ValueError(f'{sid} 有多个候选文件，请在状态或任务中指定采用文件')
+        return paths[0]
+
+    def keyframe(self, sid):
+        state = self.state.get(sid, {}).get('keyframe') or {}
+        generation = self.story.get(sid, {}).get('generation') or {}
+        return (self._declared(sid, [state.get('file'), generation.get('keyframe_source'), self.keyframes.get(sid)], '关键帧')
+                or self._legacy(sid, '关键帧', ('.png', '.jpg', '.jpeg', '.webp')))
+
+    def registered_video(self, sid, item=None, include_adjusted=False):
+        item = item or {}
+        state = self.state.get(sid, {})
+        generation = self.story.get(sid, {}).get('generation') or {}
+        saved = (item.get('video_adaptation') or {}).get('inputs') or {}
+        values = [state.get('adopt'), (state.get('video') or {}).get('file'), self.videos.get(sid),
+                  generation.get('video_source'), item.get('video_original'), saved.get('source'), item.get('video_source')]
+        if not include_adjusted:
+            values = [v for v in values if isinstance(v, str) and not v.lower().endswith('_adj.mp4')]
+        return self._declared(sid, values, '镜头视频')
+
+    def original_video(self, sid, item=None):
+        return self.registered_video(sid, item) or self._legacy(sid, '镜头视频', ('.mp4',))
+
+    def filelist_video(self, sid, latest, item=None):
+        chosen = self.registered_video(sid, item, include_adjusted=True)
+        if chosen or not latest:
+            return chosen
+        return self._legacy(sid, '镜头视频', ('.mp4',), approved_only=True)
+
+    def playback_video(self, sid, item=None):
+        item = item or {}
+        explicit = self._declared(sid, [item.get('video_source')], '镜头视频')
+        if explicit and not os.path.isfile(explicit):
+            raise ValueError(f'{sid} 时间轴指定的视频不存在：{explicit}')
+        original = self.original_video(sid, item)
+        if original and not os.path.isfile(original):
+            raise ValueError(f'{sid} 登记的原片不存在：{original}')
+        if explicit and explicit.lower().endswith('_adj.mp4'):
+            if original:
+                if not adaptation_matches(adaptation_inputs(self.ep, original, item), item, explicit):
+                    raise ValueError(f'{sid} 适配视频的原片或参数未经核实，请重新运行 adjust_video_duration.py')
+            elif item.get('video_adaptation'):
+                raise ValueError(f'{sid} 缺少适配时登记的原片')
+            return explicit
+        if original:
+            return original
+        # 旧项目仅留成品适配文件时，仍须按完整镜号匹配。
+        return self._legacy(sid, '镜头视频', ('.mp4',), adjusted=True)
 
 
 def find_episode_dir(proj, episode=None):

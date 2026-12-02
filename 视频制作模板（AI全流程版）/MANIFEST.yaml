@@ -1,5 +1,5 @@
 # 视频制作模板（AI全流程版）· 模板契约（MANIFEST）
-# 本文件是 agent 使用本模板的唯一入口：定义文件地图、阶段流程、依赖与验证条件。
+# 本文件是机器可读的流程与数据契约，定义文件地图、阶段依赖和验证条件。操作入口见 SKILL.md。
 # 数据格式：YAML（agent 可解析）。模板内的路径相对于本文件所在目录「视频制作模板（AI全流程版）」。生产数据的路径见 path_conventions。
 
 schema_version: 1.2   # 1.1→1.2 向后兼容增量：流程门禁加固（A1 红线项 require_human 强制用户终审 / A2 确认记录.yaml 用户确认留痕 / A3 集状态↔证据一致性防跳级 / A4 平台接入 S0 硬校验）；均为可选字段或缺文件放行，旧实例不受影响。1.0→1.1：音画对齐契约（分镜源头字段/build_timeline 决策树/语速一致性守卫/分层混音/check_av_match/平台 audio_capability）
@@ -11,7 +11,7 @@ template:
     - YAML 为数据格式（配置/状态/任务）
     - 单一状态文件驱动全程（每集一个 状态.yaml）
     - 文件系统即事实（资产落盘路径 = 存在依据，不建登记表）
-    - 无 README（本 MANIFEST 替代全部导航）
+    - 操作步骤见 SKILL.md，机器契约和文件地图见 MANIFEST.yaml
     - 流程脚本化（scripts/ 可调用）
     - 审查机器化（05_审查/ 规则 + gate 脚本）
 
@@ -222,6 +222,7 @@ naming:
   资产文件: S01_01_02_OK.mp4  # 场景01_镜头01_第2代_采用
   关键帧: S01_01_v1.png
   旁白音频: 旁白_镜头01.wav  # 旁白_{镜头id}.wav（tts.py 产物，与 任务.yaml/状态.yaml/edit_episode --voice-prefix 一致）
+  对白音频: 对白_镜头02.wav  # 任务 target 可登记独立的角色配音文件名，按镜头入点混音
   尾帧: 下一镜头首帧（不另造 _end 后缀）  # 首尾帧模式：镜头N 尾帧 = 镜头N+1 首帧 S01_02_v1.png
   角色资产: 角色A_v1_正面.png  # {角色名}_v{版本}_{视角}.png
   场景资产: 场景01_客厅_傍晚_v1.png  # 场景{编号}_{名称}_{时间状态}_v{版本}.png
@@ -235,12 +236,13 @@ naming:
 
 scripts:
   _common: scripts/_common.py   # 公共模块：load_y/find_episode_dir/cli_exists/run_cmd/download/extract_url；B1 note_references_evidence；C2 media_fingerprint/verify_fingerprint（内容指纹抗mtime篡改）；B4 perceptual_hash/hamming_distance/image_consistency_suspect（dHash 粗判，Pillow 可选依赖、缺则降级）
+  _audio: scripts/_audio.py   # 按时间轴和任务登记解析各镜头旁白、对白，兼容旧工程的默认文件名
   init_project: scripts/init_project.py # 初始化纯数据工作区（目录骨架 + 剧集总览 + A2 确认记录.yaml 骨架）
   new_episode: scripts/new_episode.py
   gen_prompt: scripts/gen_prompt.py
   generate_asset: scripts/generate_asset.py # 按平台接入方式生成资产（官方CLI/API/插件直接生成 rc0；本平台内置·连接器/MCP → 产出「生成工单」rc3 交 agent 执行）
   run_gate: scripts/run_gate.py # Gate 审查（生成判定表 → 回填 → --apply 写回）；A1：含 require_human 红线项的 Gate 拒绝 --reviewer agent，须 human 终审；A1加固#7b：--apply 校验记录项须覆盖规则全集（删项不能少审，缺失即拒并点名红线项），规则缺失则回退模板规则；B1：note 须引用具体证据（文件名/路径/时间码/报告），纯形容词判语不合格；C2：--apply 记录被审媒体资产内容指纹；B4：关键帧质检报告有 consistency_suspect 时拒绝 --reviewer agent（须 human 定向比对），数据驱动、报告缺该字段则跳过
-  generate_filelist: scripts/generate_filelist.py # S4 拼接：状态已通过视频 → concat filelist（--latest 多版本择优）
+  generate_filelist: scripts/generate_filelist.py # S4 拼接：状态已通过视频 → concat filelist（已登记时使用登记文件，--latest 仅对无登记的镜头查找最新已通过代次）
   quality_check: scripts/quality_check.py # G3/G5 自动初审：ffprobe 质检（时长/画幅/帧率/黑帧/音轨），参数依据 standards/视听标准.yaml；B2：--watermark-ok 水印确认须引用抽帧证据（文件名/数量/部位），裸「无水印」不合格
   check_keyframes: scripts/check_keyframes.py # 【新增】关键帧生成后即时质检：分辨率/画幅/格式/文件完整性/内容安全提示，不合格立即返工；B4：关键帧 vs character_anchor 参考图 dHash 感知哈希粗判（Pillow 可选，缺则降级跳过），超阈记入 consistency_suspect 转人审、绝不自动 FAIL
   check_audio: scripts/check_audio.py # 【新增】音频生成后即时质检：时长/采样率/声道/音量/静音/镜头间音量一致性/语速一致性(漂移>15%FAIL)/环境音底床技术校验，不合格立即返工
@@ -253,7 +255,7 @@ scripts:
   validate: scripts/validate.py   # 结构/枚举/依赖校验（每阶段必跑）；A2 确认留痕 + A3 状态↔证据防跳级 + A4 平台接入登记 + 平台 audio_capability/意图↔能力告警
   audit: scripts/audit_project.py # 全面跨文件一致性审查（S3 后/发布前跑）；A3/C1 生命周期终检放宽到「待发布」及以上；C4 跨集角色一致性（同名参考图跨集 dHash 比对，疑似漂移→提示、永不FAIL，单集项目跳过）
   selfcheck: scripts/selfcheck.py # 安全自检：插件 schema/危险模式/覆盖 diff/endpoint 白名单/注入用例（加插件后必跑）
-  tests: scripts/tests/run_all.py # 门禁加固回归测试：run_all.py 统一入口（自动发现 test_*.py）+ test_b4_unit/test_b4_integration/test_c4_integration/test_r_fixes/test_coverage_guard（#7b 记录项须覆盖规则全集）；全程 temp 夹具、不碰存量项目；B4/C4 依赖 **Pillow（可选）**，缺则该套自动 SKIP(exit0)，绝不成为硬依赖（其余套不需 Pillow）
+  tests: scripts/tests/run_all.py # 自动发现所有回归测试。覆盖项目初始化、素材选择、剪辑导出、Gate 与交付检查。真实音视频测试使用 FFmpeg 和 ffprobe，图像比对使用 Pillow。
 
 examples:   # 场景命令集（每场景一文件：命令+预期输出+完成标志；agent 按意图路由参考）
   新建项目: examples/01_新建项目.md

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 generate_filelist.py — 从状态.yaml 生成 FFmpeg concat 列表（S4 拼接自动化）
-用法: python generate_filelist.py <项目路径> [--episode 第01集] [--output filelist.txt]
+用法: python generate_filelist.py <项目路径> [--episode 第01集] [--output filelist.txt] [--latest]
 动作:
   1. 读 状态.yaml shots：取 video 状态为「已通过」且文件存在的镜头
   2. 按分镜 id 顺序（镜头01、镜头02…）生成 FFmpeg concat 列表
@@ -12,7 +12,7 @@ generate_filelist.py — 从状态.yaml 生成 FFmpeg concat 列表（S4 拼接�
 import os, sys, argparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _common import load_y, find_episode_dir  # noqa: E402
+from _common import EpisodeMedia, load_y, find_episode_dir  # noqa: E402
 
 def shot_key(sid):
     """镜头01 → 数字排序键"""
@@ -21,41 +21,12 @@ def shot_key(sid):
     return int(m.group(1)) if m else 0
 
 
-def find_latest_version(ep, video_file):
-    """同镜头多版本择优（借鉴 ArcReel 变体择优）：匹配 S{场景}_{镜头}_{代}_OK.mp4 取代次最大
-    命名权威：S01_01_02_OK.mp4（第2代）；兼容无代次旧式 S01_01_OK.mp4（视为第 1 代）
-    返回 (最新绝对路径, 代次号) 或 (None, 0)"""
-    import glob
-    import re
-    d = os.path.dirname(video_file)
-    base = os.path.basename(video_file)          # 如 S01_01_02_OK.mp4 或 S01_01_OK.mp4
-    stem = base.rsplit('_OK', 1)[0]              # S01_01_02 / S01_01
-    m = re.match(r'^(.*?_\d+)_(\d+)$', stem)     # 带代次：group(1)=S01_01（镜头级前缀）
-    prefix = m.group(1) if m else stem           # 无代次：前缀即 S01_01
-    if not prefix:
-        return None, 0
-    pattern = os.path.join(ep, d, prefix + '_*_OK.mp4')
-    cands = [p for p in glob.glob(pattern) if os.path.isfile(p)]
-    legacy = os.path.join(ep, d, prefix + '_OK.mp4')   # 无代次文件不匹配 *_* 模式，单独纳入
-    if os.path.isfile(legacy) and legacy not in cands:
-        cands.append(legacy)
-    if not cands:
-        return None, 0
-
-    def gen(p):
-        s = os.path.basename(p).rsplit('_OK', 1)[0]    # S01_01_02 / S01_01
-        mm = re.match(r'^.*?_\d+_(\d+)$', s)
-        return int(mm.group(1)) if mm else 1           # 无代次旧式视为第 1 代
-
-    best = max(cands, key=gen)
-    return best, gen(best)
-
 def main():
     ap = argparse.ArgumentParser(description='从状态生成 concat filelist')
     ap.add_argument('project', help='项目路径')
     ap.add_argument('--episode', default=None, help='集数（默认第一个非模板集）')
     ap.add_argument('--output', default=None, help='输出路径（默认 {集目录}/filelist.txt）')
-    ap.add_argument('--latest', action='store_true', help='多版本择优：同镜头存在 S01_01_02_OK.mp4 等多代文件时取最新代次')
+    ap.add_argument('--latest', action='store_true', help='仅对未登记文件的已通过镜头，按完整镜头号选最新一代 _OK 文件')
     args = ap.parse_args()
 
     proj = os.path.abspath(args.project)
@@ -68,23 +39,30 @@ def main():
     st = load_y(st_path)
     shots = sorted(st.get('shots', []), key=lambda s: shot_key(s.get('id')))
 
-    lines, missing = [], []
-    for s in shots:
-        video = (s.get('video') or {})
-        f = video.get('file')
-        ok = video.get('status') == '已通过' and f and os.path.exists(os.path.join(ep, f))
-        if ok:
-            chosen = os.path.join(ep, f)
-            if args.latest:
-                latest, gen = find_latest_version(ep, f)
-                if latest and gen > 0:
-                    if os.path.abspath(latest) != os.path.abspath(chosen):
-                        print(f'  [择优] {s.get("id")}: 状态指向 {f} → 取最新代次 {os.path.relpath(latest, ep)}（第{gen}代）')
-                    chosen = latest
-            # ffmpeg concat 语法中反斜杠是转义符：Windows 绝对路径统一转正斜杠
-            lines.append(f"file '{os.path.abspath(chosen).replace(chr(92), '/')}'")
-        elif f:
-            missing.append(f"{s.get('id')}: {f}（状态={video.get('status')}）")
+    media = EpisodeMedia(ep)
+    timeline = load_y(os.path.join(ep, '时间轴.yaml'), missing_ok=True) or {}
+    items = {s.get('shot') or s.get('shot_id'): s for s in timeline.get('shots') or []}
+    lines, missing, unresolved = [], [], []
+    for shot in shots:
+        sid = shot.get('id')
+        video = shot.get('video') or {}
+        if video.get('status') != '已通过':
+            missing.append(f'{sid}（状态={video.get("status")}）')
+            continue
+        try:
+            chosen = media.filelist_video(sid, args.latest, items.get(sid))
+            if not chosen or not os.path.isfile(chosen):
+                raise ValueError(f'{sid} 缺少已采用的源文件：{chosen or "尚未登记"}')
+        except ValueError as exc:
+            unresolved.append(str(exc))
+            continue
+        escaped = os.path.abspath(chosen).replace(os.sep, '/').replace("'", "'\\''")
+        lines.append(f"file '{escaped}'")
+
+    if unresolved:
+        for message in unresolved:
+            print(f'[错误] {message}')
+        return 1
 
     if not lines:
         print('[错误] 没有已通过的视频镜头可拼接（检查 状态.yaml shots[].video.status）')

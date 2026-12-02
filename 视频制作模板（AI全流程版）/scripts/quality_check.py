@@ -28,13 +28,13 @@ import io
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir, note_references_evidence  # noqa: E402
+from _common import EpisodeMedia, media_sha256, load_y, find_episode_dir, note_references_evidence  # noqa: E402
 
 # 技术参数（与 standards/视听标准.yaml 保持一致；此处硬编码为基础常量，避免质检脚本依赖外部文件读取失败）
 # - ASPECTS: 对应视听标准.yaml「拍摄.画幅」（16:9/9:16 为系列定位画幅，4:3/1:1 为兼容检测）
 # - MIN_FPS: 对应视听标准.yaml「拍摄.帧率」（常规30fps，24fps为最低可接受阈值，低于此warn）
 # - BLACK_TOL: 黑帧检测亮度阈值（对应视听标准.yaml「导出.导出后检查.无黑帧」）
-ASPECTS = {'16:9': 16 / 9, '9:16': 9 / 16, '4:3': 4 / 3, '1:1': 1.0}
+from _common import ASPECTS, project_aspect
 MIN_FPS = 24.0
 BLACK_TOL = 0.10  # 黑帧检测亮度阈值
 
@@ -166,68 +166,10 @@ def check_one(path, shot, aspect, tolerance, only):
     return issues, warns, meta
 
 
-def find_video_targets(ep):
-    """取镜头视频类任务 → {shot: target_rel}
-    优先级：时间轴video_source（适配后视频）> 任务.yaml target > 自动匹配
-    确保质检的是最终剪辑使用的视频文件。
-    """
-    out = {}
-    # 1. 优先从时间轴.yaml读取video_source（适配后视频，最终剪辑使用）
-    #    时间轴.yaml 在 S4 build_timeline 才生成；S3 质检时尚不存在 → 须守卫，缺则跳过本步
-    #    （load_y 只捕 ImportError 不捕 FileNotFoundError，故此处显式判存在，避免 S3 早于 S4 时崩溃）
-    tl_path = os.path.join(ep, '时间轴.yaml')
-    timeline = (load_y(tl_path) if os.path.exists(tl_path) else None) or {}
-    for s in timeline.get('shots', []):
-        shot_id = s.get('shot') or s.get('shot_id')
-        vsource = s.get('video_source')
-        if shot_id and vsource:
-            out[shot_id] = vsource
-    # 2. 从任务.yaml读取（补充时间轴中缺失的）
-    d = load_y(os.path.join(ep, '任务.yaml')) or {}
-    for b in d.get('batches', []):
-        for t in b.get('tasks', []):
-            if not (t.get('shot') and t.get('target')):
-                continue
-            if t['shot'] in out:
-                continue  # 时间轴已有，不覆盖
-            method = str(t.get('method') or '')
-            if '视频' in method or '视频' in str(t['target']):
-                out.setdefault(t['shot'], t['target'])
-    # 3. 从分镜.yaml读取所有镜头，自动匹配视频文件（补充缺失的）
-    story = load_y(os.path.join(ep, '分镜.yaml')) or {}
-    shots = story.get('shots', []) or []
-    video_dir = os.path.join(ep, '资产', '镜头视频')
-    for s in shots:
-        shot_id = s.get('id')
-        if not shot_id or shot_id in out:
-            continue
-        m = re.search(r'(\d+)', shot_id)
-        num = m.group(1) if m else shot_id
-        # 段级精确匹配：复用 adjust_video_duration.find_source_video（权威命名 S{场景}_{镜头}_{代}_OK，
-        # 兼容 _adj/_vN/无代次旧式/镜头NN 变体；防子串串味与 S01 硬编码漏检）
-        found = None
-        try:
-            from adjust_video_duration import find_source_video
-            found = find_source_video(ep, shot_id)
-        except Exception:
-            found = None
-        if found:
-            out[shot_id] = os.path.relpath(found, ep).replace(os.sep, '/')
-            continue
-        candidates = [
-            f'{shot_id}_adj.mp4',
-            f'S01_{num}_adj.mp4',
-            f'S01_{num}_OK.mp4',
-            f'S01_{num}_v1.mp4',
-            f'S01_{num}_v2.mp4',
-            f'S01_{num}.mp4',
-        ]
-        for cand in candidates:
-            p = os.path.join(video_dir, cand)
-            if os.path.exists(p):
-                out[shot_id] = os.path.join('资产', '镜头视频', cand)
-                break
-    return out
+def find_video_targets(media, timeline):
+    items = {s.get('shot') or s.get('shot_id'): s for s in timeline.get('shots') or []}
+    shot_ids = set(media.story) | set(media.state) | set(media.videos) | set(items)
+    return {sid: items.get(sid) for sid in shot_ids if sid}
 
 
 def main():
@@ -244,22 +186,41 @@ def main():
                     help='确认水印检查通过并注明依据（须查看水印证据后填写，如：已查看8镜头首中尾帧及四角裁剪图，无水印）')
     args = ap.parse_args()
 
-    # 水印确认写回（单独模式）：读取质检报告，标记 watermark_confirmed
+    proj = os.path.abspath(args.project)
+    ep = find_episode_dir(proj, args.episode)
+    if not ep:
+        print('[错误] 未找到集目录'); return 1
+    rep_path = args.output or '质检报告.yaml'
+    if not os.path.dirname(rep_path):
+        rep_path = os.path.join(ep, rep_path)
+    media = EpisodeMedia(ep)
+    timeline = load_y(os.path.join(ep, '时间轴.yaml'), missing_ok=True) or {}
+    targets = find_video_targets(media, timeline)
+
+    # 水印确认与本次抽帧的文件绑定。
     if args.watermark_ok:
         import yaml as _y
-        rep_path = args.output
-        if not rep_path:
-            for _p in [os.path.join(find_episode_dir(os.path.abspath(args.project), args.episode) or '', '质检报告.yaml')]:
-                if os.path.exists(_p):
-                    rep_path = _p
-                    break
         if not rep_path or not os.path.exists(rep_path):
             print('[错误] 未找到质检报告（先用 --output 生成报告，再确认水印）')
             return 1
         with io.open(rep_path, encoding='utf-8') as _f:
             rep = _y.safe_load(_f) or {}
-        # B2：水印确认须引用抽帧证据（抬高造假成本；纯"无水印/已确认"不合格）。
-        # 仅约束本次新确认；存量已确认状态在重跑质检时保留（不追溯失效），向后兼容。
+        previous_sources = rep.get('watermark_sources') or {}
+        filter_id = rep.get('shot_filter')
+        required = {filter_id} if filter_id else set(targets)
+        evidence = rep.get('watermark_evidence') or []
+        if (not previous_sources or set(previous_sources) != required or not evidence
+                or rep.get('watermark_errors') or not all(os.path.isfile(os.path.join(ep, path)) for path in evidence)):
+            print('[错误] 缺少当前选片的完整抽帧证据，请先重跑质检')
+            return 1
+        try:
+            for sid in required:
+                path = media.playback_video(sid, targets.get(sid))
+                if not path or watermark_source(ep, path) != previous_sources[sid]:
+                    raise ValueError(f'{sid} 受审视频已经更换')
+        except (OSError, ValueError) as exc:
+            print(f'[错误] {exc}，请重新抽帧并确认')
+            return 1
         wm_note = (args.watermark_ok or '').strip()
         generic_wm = {'无水印', '已确认', '确认', '通过', 'ok', '无', '已查看', '水印正常', '无水印。', '已确认。'}
         if len(wm_note) < 10 or wm_note.lower() in generic_wm or not note_references_evidence(wm_note):
@@ -270,11 +231,15 @@ def main():
             print('  合格示例：--watermark-ok "已查看8镜头首中尾帧及四角裁剪图(_corner1.png)，右下角无平台水印"')
             return 1
         rep['watermark_confirmed'] = True
+        rep['pass'] = not any(item.get('issues') for item in rep.get('items', {}).values())
         rep['watermark_note'] = args.watermark_ok
         rep['watermark_time'] = __import__('datetime').datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         with io.open(rep_path, 'w', encoding='utf-8') as _f:
             _y.dump(rep, _f, allow_unicode=True, sort_keys=False)
         print(f'✅ 水印确认已记录: {args.watermark_ok}')
+        if not rep['pass']:
+            print('[FAIL] 镜头技术项仍有错误，请按报告各镜头的 issues 修复后重跑质检。')
+            return 2
         return 0
 
     if not ffprobe_available():
@@ -282,19 +247,17 @@ def main():
         print('  Windows: winget install Gyan.FFmpeg / scoop install ffmpeg；macOS: brew install ffmpeg')
         return 2
 
-    proj = os.path.abspath(args.project)
-    ep = find_episode_dir(proj, args.episode)
-    if not ep:
-        print('[错误] 未找到集目录'); return 1
-
     ov = load_y(os.path.join(proj, '01_内容', '剧集总览', '剧集总览.yaml')) or {}
-    aspect = (ov.get('project') or {}).get('main_aspect') or '16:9'
-    targets = find_video_targets(ep)
+    try:
+        aspect = project_aspect(ov.get('project') or {})
+    except ValueError as exc:
+        print(f'[FAIL] {exc}')
+        return 2
     if args.shot:
         targets = {k: v for k, v in targets.items() if k == args.shot}
     if not targets:
-        print('[提示] 任务.yaml 无镜头视频类任务（method 含视频/target 含镜头视频），无可质检资产')
-        return 0
+        print(f'[错误] 找不到待质检视频的镜头：{args.shot or "本集"}')
+        return 2
 
     skip = set(x.strip() for x in args.skip.split(',') if x.strip())
     only = set(x.strip() for x in args.only.split(',')) if args.only else \
@@ -302,11 +265,10 @@ def main():
     only -= skip
 
     all_issues, all_warns = [], []
-    report = {'aspect': aspect, 'tolerance_s': args.tolerance, 'items': {}}
+    report = {'aspect': aspect, 'tolerance_s': args.tolerance, 'shot_filter': args.shot, 'items': {}}
+    sources = {}
     # 预加载时间轴（优先使用时间轴目标时长）和分镜（兜底）
     # 时间轴.yaml 在 S4 build_timeline 才生成；S3 质检时可能不存在 → 守卫，缺则用分镜时长兜底
-    _tl_path = os.path.join(ep, '时间轴.yaml')
-    timeline = (load_y(_tl_path) if os.path.exists(_tl_path) else None) or {}
     timeline_durations = {}
     for s in timeline.get('shots', []):
         sid = s.get('shot') or s.get('shot_id')
@@ -318,11 +280,18 @@ def main():
         if s.get('id') and s.get('duration_s'):
             story_durations[s['id']] = s['duration_s']
     for shot_id in sorted(targets):
-        path = os.path.join(ep, targets[shot_id])
         # 时长期望：优先时间轴目标时长，其次分镜原始时长
         expect_dur = timeline_durations.get(shot_id) or story_durations.get(shot_id)
         shot_meta = {'id': shot_id, 'duration_s': expect_dur}
-        issues, warns, meta = check_one(path, shot_meta, aspect, args.tolerance, only)
+        try:
+            path = media.playback_video(shot_id, targets[shot_id])
+            if not path:
+                raise ValueError(f'{shot_id} 没有可检的视频')
+            sources[shot_id] = watermark_source(ep, path)
+            issues, warns, meta = check_one(path, shot_meta, aspect, args.tolerance, only)
+            meta['file'] = sources[shot_id]['file']
+        except (ValueError, OSError) as exc:
+            issues, warns, meta = [str(exc)], [], {}
         all_issues += [f'{shot_id}: {i}' for i in issues]
         all_warns += [f'{shot_id}: {i}' for i in warns]
         report['items'][shot_id] = {'issues': issues, 'warns': warns, 'meta': meta}
@@ -332,90 +301,59 @@ def main():
         if not issues and not warns:
             print('  ✅ 技术参数通过')
 
-    # 水印检查（证据抽帧 + 确认机制，未确认=FAIL）
-    wm_issues, wm_evidence = check_watermark(proj, ep)
-    for i in wm_issues:
-        print(f'  [FAIL] {i}')
-        all_issues.append(i)
-    # 保留既有水印确认状态（重跑质检不得抹掉人工确认，否则交付门反复 FAIL）
-    prev_conf, prev_note, prev_time = False, None, None
-    for _p in [os.path.join(ep, '质检报告.yaml'), os.path.join(ep, 'quality_report.yaml')]:
-        if os.path.exists(_p):
-            _prev = load_y(_p) or {}
-            prev_conf = bool(_prev.get('watermark_confirmed'))
-            prev_note = _prev.get('watermark_note')
-            prev_time = _prev.get('watermark_time')
-            break
-    report['watermark_confirmed'] = prev_conf
-    if prev_note:
-        report['watermark_note'] = prev_note
-    if prev_time:
-        report['watermark_time'] = prev_time
-    report['watermark_evidence'] = wm_evidence
-
-    report['pass'] = not all_issues
+    wm_errors, evidence = check_watermark(ep, sources)
+    previous = load_y(rep_path, missing_ok=True) or {}
+    confirmed = bool(sources and set(sources) == set(targets) and not wm_errors
+                     and previous.get('watermark_confirmed') and previous.get('watermark_sources') == sources)
+    report.update(watermark_confirmed=confirmed, watermark_sources=sources,
+                  watermark_evidence=evidence, watermark_errors=wm_errors)
+    if confirmed:
+        report['watermark_note'] = previous.get('watermark_note')
+        report['watermark_time'] = previous.get('watermark_time')
+    elif not all_issues and not wm_errors and set(sources) == set(targets):
+        print('  [待人工确认] 请查看当前受检版本的水印抽帧证据，再运行 --watermark-ok')
+    all_issues.extend(wm_errors)
+    for error in wm_errors:
+        print(f'  [FAIL] {error}')
+    report['pass'] = confirmed and not all_issues
     if args.output:
         import yaml as _y
-        # --output 为纯文件名（无目录分隔符）时，自动解析到集目录，避免按 cwd 落错位置
-        # （pre_deliver_check 只读 {集}/质检报告.yaml，二者须为同一文件）
-        out_path = args.output
-        if not (os.path.dirname(out_path) or os.path.isabs(out_path)):
-            out_path = os.path.join(ep, out_path)
-        with io.open(out_path, 'w', encoding='utf-8', newline='') as _f:
+        with io.open(rep_path, 'w', encoding='utf-8', newline='') as _f:
             _y.dump(report, _f, allow_unicode=True, sort_keys=False)
-        print(f'质检报告已保存: {out_path}')
+        print(f'质检报告已保存: {rep_path}')
     print()
     print(f'=== 质检汇总: FAIL {len(all_issues)} 项, warn {len(all_warns)} 项 ===')
-    print('（FAIL=技术性不合格需返工；warn=提示项请结合审查判断；红线/§R 仍由 run_gate 人工终审）')
-    return 2 if all_issues else 0
+    print('技术项或抽帧错误需修复重检；仅待人工确认时请查看证据并记录结论。')
+    return 0 if report['pass'] else 2
 
 
 
-def check_watermark(proj, ep):
-    """水印证据抽帧 + 确认机制
-    平台生成视频默认可能带水印（如"豆包AI生成"），本函数：
-    1. 对每个镜头视频抽首/中/尾3帧 + 右下角区域裁剪，保存为证据
-    2. 检查质检报告 watermark_confirmed；未确认 → FAIL（须 agent/人工查看证据后确认）
-    """
+def watermark_source(ep, path):
+    return {'file': os.path.relpath(path, ep).replace(os.sep, '/'), 'sha256': media_sha256(path)}
+
+
+def check_watermark(ep, sources):
+    """为技术质检选中的同一文件抽帧；不同版本的留证文件使用不同名称。"""
     issues, evidence = [], []
     wm_dir = os.path.join(ep, '资产', '镜头视频', '_watermark_check')
     os.makedirs(wm_dir, exist_ok=True)
-    vdir = os.path.join(ep, '资产', '镜头视频')
-    import glob as _g
-    # 全量枚举（不硬编码场景前缀，多场景项目不漏检）；排除证据子目录与 _adj 派生件
-    vids = sorted(_g.glob(os.path.join(vdir, '*.mp4')))
-    vids = [v for v in vids if '_watermark_check' not in v and '_adj' not in os.path.basename(v)]
-    for v in vids:
-        base = os.path.splitext(os.path.basename(v))[0]
+    for sid, source in sources.items():
+        video = os.path.join(ep, source['file'])
+        base = f"{os.path.splitext(os.path.basename(video))[0]}_{source['sha256'][:12]}"
         try:
-            r = subprocess.run(['ffprobe', '-v', 'quiet', '-print_format', 'json', '-show_format', v],
-                               capture_output=True, text=True, timeout=30)
-            dur = float(json.loads(r.stdout).get('format', {}).get('duration', 0))
-            times = [min(0.5, max(0, dur/2 - 1)), max(0, dur/2), max(0, dur - 1)]
-            for i, t in enumerate(times):
-                out = os.path.join(wm_dir, f'{base}_wm{i+1}.png')
-                crop = os.path.join(wm_dir, f'{base}_corner{i+1}.png')
-                subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', str(t), '-i', v,
-                                '-frames:v', '1', out], capture_output=True, timeout=30)
-                # 右下角区域（画面右1/3 下1/4，720x1280 → crop=240:320）
-                subprocess.run(['ffmpeg', '-y', '-v', 'error', '-ss', str(t), '-i', v,
-                                '-vf', 'crop=iw/3:ih/4:iw*2/3:ih*3/4', '-frames:v', '1', crop],
-                               capture_output=True, timeout=30)
-            evidence.append(f'{base}: {os.path.join(wm_dir, base + "_corner1.png")} 等')
-        except Exception as e:
-            issues.append(f'{os.path.basename(v)}: 水印抽帧失败 ({e})')
-    # 读取确认状态（质检报告）
-    report = None
-    for p in [os.path.join(ep, '质检报告.yaml'), os.path.join(ep, 'quality_report.yaml')]:
-        if os.path.exists(p):
-            report = load_y(p) or {}
-            break
-    confirmed = bool(report and report.get('watermark_confirmed'))
-    if confirmed:
-        note = report.get('watermark_note') or ''
-        print(f'  ✅ 水印已确认: {note}')
-    else:
-        issues.append(f'水印未确认：已抽帧证据到 {wm_dir}，须逐帧查看四角后运行 quality_check --watermark-ok "确认说明"')
+            duration = float(get_probe(video)['format']['duration'])
+            for i, t in enumerate([min(0.5, max(0, duration/2 - 1)), duration/2, max(0, duration - 1)], 1):
+                for label, filters in [('wm', []), ('corner', ['-vf', 'crop=iw/3:ih/4:iw*2/3:ih*3/4'])]:
+                    path = os.path.join(wm_dir, f'{base}_{label}{i}.png')
+                    cmd = ['ffmpeg', '-y', '-v', 'error', '-ss', str(t), '-i', video, *filters, '-frames:v', '1', path]
+                    subprocess.run(cmd, capture_output=True, timeout=30, check=True)
+                    if not os.path.isfile(path) or not os.path.getsize(path):
+                        raise ValueError(f'未生成 {os.path.basename(path)}')
+                    evidence.append(os.path.relpath(path, ep).replace(os.sep, '/'))
+            if media_sha256(video) != source['sha256']:
+                raise ValueError('抽帧期间视频已改变')
+        except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
+            issues.append(f'{sid}: 水印抽帧失败 ({exc})')
     return issues, evidence
 
 

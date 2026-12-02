@@ -30,7 +30,7 @@ description: 使用视频制作模板（AI全流程版）引导式完成系列�
 | 生成镜头视频 | 已接入的官方 Skill 或 `generate_asset.py --shot 镜头XX`，按本集镜头视频任务执行 |
 | 组装提示词 | `gen_prompt.py --shot 镜头01` |
 | 生成旁白 / 配音 | `tts.py --shot 镜头01`（Edge TTS 免费，voice_over → wav；无 edge-tts 则手动剪映朗读） |
-| 资产自动质检（时长/画幅/黑帧） | `quality_check.py --episode 第01集`（G3/G5 自动初审，FAIL 直接返工） |
+| 资产自动质检（时长/画幅/黑帧） | `quality_check.py --episode 第01集`（对适配后的选片做技术初审和水印抽帧，技术项不合格时返工） |
 | 审查（水印/品牌/变形/合理性） | 首次用 `python scripts/run_gate.py <项目> --gate GX` 生成判定表，续审沿用原表。逐项填 pass/fail、证据 note 和综述，再按实际审查人加 `--apply --reviewer agent\|human` 写回（审查真实执行，红线/§R 请用户终审） |
 | 全面一致性检查 | `audit_project.py`（剧本↔分镜↔任务↔状态↔资产↔索引） |
 | 插件安全自检（加/改插件后必跑） | `selfcheck.py [--project 项目]`（schema/危险模式/endpoint 白名单/密钥泄露/注入用例） |
@@ -49,7 +49,7 @@ description: 使用视频制作模板（AI全流程版）引导式完成系列�
 ├── MANIFEST.yaml           ← 模板契约（文件地图/阶段/依赖/状态机/红线）
 ├── 01_内容/               ← 内容定义层（剧集总览/角色卡/场景卡/剧本）
 ├── 02_执行/               ← 每集工作区（状态.yaml/分镜.yaml/任务.yaml/资产/成片）
-├── 03_工具/               ← 平台/模型/提示词库（yaml）
+├── 03_工具/               ← 工具配置，包括平台、模型、提示词与命令参考
 ├── 04_素材库/             ← 共享资产索引（参考图/音乐/音效/AI资产）
 ├── standards/               ← 机器规则库（视听/发布/协作/备份/fountain）
 ├── 05_审查/               ← 审查规则（红线/Gate/§R合理性/内容审核清单/记录模板）
@@ -87,7 +87,7 @@ python scripts/init_project.py "../制作项目/示例短剧" --name "示例短�
 
 - 项目契约（阶段/状态机/命名）、审查规则、标准库均从模板读取（脚本自动定位）
 - 审查记录写入项目 `05_审查/记录/`；新建集 `python scripts/new_episode.py <项目路径> 第02集 --title 标题`（从模板 _集模板 复制）
-- 需要把工具和规则随项目带走时，在首次初始化命令末尾加 `--standalone`。进入项目根目录后可使用其中的脚本。[独立项目示例](examples/01_新建项目.md#独立项目)
+- 需要把工具和规则随项目带走时，在首次初始化命令末尾加 `--standalone`。进入项目根目录即可运行 `python scripts/validate.py . --stage S0`。未填写的首集占位不触发分镜确认，已填写的实际数据仍按制作阶段核验。[独立项目示例](examples/01_新建项目.md#独立项目)
 
 ## 项目接手协议（新会话/续跑必读）
 
@@ -108,7 +108,7 @@ python scripts/init_project.py "../制作项目/示例短剧" --name "示例短�
 
 | 方式 | 说明 | 接入步骤（agent 引导） |
 |------|------|------------------------|
-| **0. 本平台内置（agent 自带生成，推荐主路径）** | agent 自带图像/视频/语音/音乐生成工具（如 千问办公 `qwenwork_video_generate`/`qwenwork_image_generate`/`qwenwork_music_generate`；WorkBuddy 同类内置能力），无需外部 CLI/API/Key | ① 在 `03_工具/平台/平台.yaml` 登记条目 `access: 本平台内置` + `builtin_tools` 映射 + `audio_capability`（原生音频能力据实声明，缺省=保守回退统一TTS）② 执行镜头视频任务时，`generate_asset.py` 命中该 access → 产出**结构化「生成工单」**（落盘 `02_执行/{集}/资产/生成工单_{镜头}.yaml` + stdout，退出码 **3=待 agent 执行**）③ agent 据工单调内置工具生成（选对 mode/时长桶/是否 generate_audio），按权威命名落盘 ④ 跑 build_timeline / edit_episode / run_gate G5 |
+| **0. 本平台内置（agent 自带生成，推荐主路径）** | agent 自带图像/视频/语音/音乐生成工具（如 千问办公 `qwenwork_video_generate`/`qwenwork_image_generate`/`qwenwork_music_generate`；WorkBuddy 同类内置能力），无需外部 CLI/API/Key | ① 在 `03_工具/平台/平台.yaml` 登记条目 `access: 本平台内置` + `builtin_tools` 映射 + `audio_capability`（原生音频能力据实声明，缺省=保守回退统一TTS）② 执行镜头视频任务时，`generate_asset.py` 命中该 access → 产出**结构化「生成工单」**（落盘 `02_执行/{集}/资产/生成工单_{镜头}.yaml` + stdout，退出码 **3=待 agent 执行**）③ agent 据工单调内置工具生成（选对 mode/时长桶/是否 generate_audio），按权威命名落盘 ④ 按 S3 适配选片、质检、查看水印证据并完成 G3，再剪辑成片和做 G5 审查 |
 | **A. 连接器 / MCP** | WorkBuddy 连接器市场连接生成平台；或自建 MCP server（官方/开源 MCP） | ① agent 检测连接状态（未连接则提示）② 引导「连接器管理」连接（如 可灵 kling-ai）；或按开源 MCP 文档配置 `~/.workbuddy/mcp.json`（command + env API Key）后信任启用 ③ 执行镜头视频任务时，`generate_asset.py` 对 `access: 连接器/MCP` 同样出**生成工单**（退出码 3），agent 用已连接工具按工单生成后落盘 |
 | **B. 官方 CLI（国内主流，Agent 原生）** | 即梦/可灵/通义万相官方命令行工具，终端内生成，Agent 友好 | ① 安装：`curl -fsSL https://jimeng.jianying.com/cli \| bash`（即梦）/ `npm i -g @klingai/cli-cn`（可灵中国站）/ DashScope CLI（通义）② `dreamina login` / `kling login` 浏览器 OAuth 授权（自动同步凭证）③ agent 命令行调用：`dreamina text2video --prompt="..." --duration=5 --poll=300` / `kling text_to_video "..." --duration 5 --poll 300`，异步任务轮询 |
 | **C. API Key** | 平台开放平台 API + AgentKey 等能力市场承载 | ① 用户到平台开放平台申请 API Key ② Key 存入密码管理器/环境变量/AgentKey（**绝不写入项目文件**）③ 在 `03_工具/平台/平台.yaml` 登记 `access: API` + `api_ref: API文档` ④ agent 组装请求调用 |
@@ -135,7 +135,7 @@ python scripts/init_project.py "../制作项目/示例短剧" --name "示例短�
 - 即梦：`jimeng-skills`（Full-AIGC-Skills 生态，CLI+Prompt 双通道）——git clone github.com/full-aigc-skills/jimeng-skills
 - 通义：`qwen-video`（社区，DashScope 封装）
 
-> 角色图、场景图和关键帧使用已接入的图像生成或编辑工具，按本集 `任务.yaml` 对应任务的 `target` 保存。镜头视频可走已接入的官方 Skill 或 `generate_asset.py` 其中一路。脚本在 CLI/API 路径通过预检后会继续生成，在本平台内置或连接器路径返回视频工单（退出码 3）。已有视频结果时，直接进入质检。
+> 角色图、场景图和关键帧使用已接入的图像生成或编辑工具，按本集 `任务.yaml` 对应任务的 `target` 保存。镜头视频可走已接入的官方 Skill 或 `generate_asset.py` 其中一路。脚本在 CLI/API 路径通过预检后会继续生成，在本平台内置或连接器路径返回视频工单（退出码 3）。已有视频结果时，登记采用版本，按 S3 批次四完成适配和质检。
 
 **主流视频生成 MCP（开源，可自建接入）**：
 - Runway 官方 MCP（text/image-to-video、多镜头序列、角色一致长镜头）
@@ -210,7 +210,7 @@ python scripts/init_project.py "../制作项目/示例短剧" --name "示例短�
 
 ## S3 生成与审查（核心循环，每批请用户把关）
 
-> **【重要】工作流变更：先音频 → 后视频。** 旁白时长决定视频时长，确保音画同步。
+> 先备好已声明的人声并建立时间轴，再生成和适配视频。时间轴包含所有镜头的目标时段，包括纯画面、环境声和留白。
 
 | 批次 | 生成内容 | Gate | 数据源 |
 |------|---------|------|--------|
@@ -220,31 +220,35 @@ python scripts/init_project.py "../制作项目/示例短剧" --name "示例短�
 | 批次三（后） | **构建时间轴** | — | 旁白音频 → build_timeline.py（测量每镜头旁白时长，按决策树输出适配方式：direct/ambient_fill/slight_slow≤1.2x/split拆镜/concat_loop，含拆镜段数/慢放系数/环境音填充缺口） |
 | 批次四 | 镜头视频（按时间轴目标时长/拆镜段数生成） | G3 + §R | 关键帧 → 图生视频 → adjust_video_duration.py（裁剪/轻微慢放/拼接适配；拆镜优先、原生音频禁慢放、慢放≤1.2x限幅） |
 
-执行动作（**每类资产生成后立即质检，不合格立即返工，不进入下一环节**）：
+按批次核查资产；镜头视频在确定采用版本并完成适配后做正式质检。
 1. 图像按角色卡、场景卡和分镜准备提示词，镜头视频可用 `gen_prompt.py --shot 镜头01` 组装提示词。关键提示词可先请用户过目。
 2. **批次一：一致性资产** → 用图像工具生成角色参考图和场景氛围图，存入本集各任务的 `target` → G1 审查
 3. **批次二：关键帧** → 以已过审的参考图为依据，用图像工具生成关键帧并存入对应 `target` → **立即质检** `python scripts/check_keyframes.py <项目> --episode 第01集 --output <项目>/02_执行/第01集/关键帧质检报告.yaml`（分辨率/画幅/格式/完整性/**角色锚定**/**B4感知哈希一致性**；**--output 必须落到集目录**，否则 run_gate G2 的 B4 存疑拦截与 pre_deliver 都找不到报告）→ FAIL立即返工 → **水印/品牌/变形逐项确认** → G2审查
    > **关键帧锚定纪律（强制执行）**：关键帧必须基于角色参考图生成并锚定——分镜每镜 `generation.character_anchor: 资产/角色资产/<角色>_v1_正面.png`（用 image_edit 参考图生图，或文生图后与参考图比对确认一致），否则 check_keyframes 报 FAIL，人物一致性无法保证
    > **感知哈希一致性粗判（B4，Pillow 可选）**：`check_keyframes.py` 在锚定校验之外，额外用 dHash 把关键帧与其 `character_anchor` 参考图做**粗粒度**比对——距离超保守阈值则记入报告的 `consistency_suspect` 并**转人审**（`run_gate G2 --apply` 遇存疑项拒绝 `--reviewer agent`，须 `human` 定向比对），但**绝不自动 FAIL**（即便 `--strict` 也不进 exit code，避免误杀风格化/角度/景别差异）；未装 Pillow 则静默降级跳过。**方法学局限（务必知悉）**：整幅 dHash 比的是「场景关键帧」与「角色正面参考图」，构图本就不同、合规内容距离天然偏大（实测存量 17–29），故 B4 只能抓「错图/占位/损坏」这类**结构性严重不符**，**不能判别人物身份或细微漂移**；人物一致性仍**必须**靠 A1 人审 / AI 视觉确认，B4 不可替代。
 4. **【先音频】批次三：旁白音频** → `python scripts/tts.py <项目> --all` 批量生成 → **立即质检** `python scripts/check_audio.py <项目> --episode 第01集`（时长/采样率/音量/静音/**镜头间音量一致性**/**语速一致性（字÷秒，镜头间漂移>15%即FAIL）**）→ FAIL立即返工 → G4审查 → `python scripts/build_timeline.py <项目>` 构建音画时间轴（若 tts 的时长偏差报告或时间轴显示某镜头旁白超桶/字数超预算 → **回到分镜拆镜或精简旁白，绝不拉伸/变速音频**）
-5. **【后视频】批次四：镜头视频** → 按时间轴目标时长生成 → **立即质检** `python scripts/quality_check.py <项目> --episode 第01集 --output <项目>/02_执行/第01集/质检报告.yaml`（时长/画幅/帧率/黑帧/**水印证据抽帧**；--output 必须落到集目录，否则 pre_deliver 找不到报告）→ FAIL立即返工 → `python scripts/adjust_video_duration.py <项目>` 适配时长 → **音画匹配专项质检** `python scripts/check_av_match.py <项目> --episode 第01集`（视频实际时长vs时间轴目标偏差≤0.5s/慢放≤1.2x/原生音频禁慢放/拆镜完备/时间轴自洽）→ FAIL立即返工 → **查看水印证据后确认** `python scripts/quality_check.py <项目> --watermark-ok "替换为实际核查说明"` → G3审查
-   > **🔴 水印确认须引用证据（B2）**：`--watermark-ok` 的确认说明**必须引用所查抽帧证据**（文件名/数量/部位，如「已查看8镜头首中尾帧及四角裁剪图(_corner1.png)，右下角无平台水印」）；裸写「无水印/已确认」会被拒绝（不置 `watermark_confirmed`）。仅约束新确认，存量已确认状态重跑保留。
+5. **批次四：镜头视频**。按时间轴目标生成视频，在状态或任务中登记采用的原片。依次执行下列步骤。
+   1. 运行 `python scripts/adjust_video_duration.py <项目> --episode 第01集`，核对时间轴里的 `video_source`。
+   2. 对最终选片运行 `python scripts/quality_check.py <项目> --episode 第01集 --output 质检报告.yaml`。报告和水印抽帧均在本集目录。再运行 `python scripts/check_av_match.py <项目> --episode 第01集 --output 音画匹配报告.yaml` 核对各镜头时长、声轨入出点和总长。总长等于所有镜头目标时段之和，可长于旁白。
+   3. 画幅、时长、黑帧等技术项有错，或抽帧失败时，修复相应问题后重新质检。若仅显示「待人工确认」，请用户查看报告 `watermark_evidence` 指向的首中尾整帧，检查四角，并查看右下角裁剪图。再以 `python scripts/quality_check.py <项目> --episode 第01集 --output 质检报告.yaml --watermark-ok "替换为实际核查说明"` 写回实际查看的证据和结论。若技术项仍未通过，确认命令会提示重检并返回非零。
+   4. 确认本集 `质检报告.yaml` 的 `pass` 和 `watermark_confirmed` 均为 `true`、音画匹配也已通过，再进入 G3 人工审查。换版或重新适配后应对最终选片重跑质检，文件或内容指纹改变时需重新查看抽帧。
 6. `run_gate.py --gate GX` 生成判定表 → 逐项填 pass/fail + **实事求是 note（判定依据）** + **review_note（审查综述）** → `--apply --reviewer agent|human`（**审查主体可为 agent 或 human，但审查必须真实执行：逐项查看资产后判定，禁止空note批量通过、禁止伪造判定依据**）
    > **🔴 红线项强制用户终审（A1）**：含红线项（`gate规则.yaml` 标 `require_human: true`，即水印/品牌/变形/违规/免责/发布合规，对应 R1–R6 一票否决）的 Gate——G1/G2/G3/G5/G6——**不可由 `--reviewer agent` 自审通过**，`run_gate --apply` 会拒绝，必须 `--reviewer human` 由用户逐项查看资产后终审。`pre_deliver_check.py` 对**新版记录**（items 带 require_human 标记）复核审查主体；存量旧记录无此字段则不追溯（向后兼容）。
    > **判定依据须引用证据（B1）**：每条 note 不能只写形容词（「符合要求/无异常」会被拒），**须命名所查的具体证据**——资产文件名（`S01_01_v1.png`）/路径（`资产/关键帧/`）/时间码（`00:12`）/脚本报告（`check_audio.py 实测漂移3%`）/数据源（`分镜.yaml`/`声音配置.yaml`）。仅在 `--apply` 写入时强制，不追溯存量既有记录。
    > **审查后资产防篡改（C2）**：`--apply` 会记录被审媒体资产的**内容指纹**（size + 头尾 64KB sha256，抗 mtime 篡改）；`pre_deliver_check.py` 交付前复核——若已过审资产在审查后被改动/替换（touch 改 mtime 也逃不过内容哈希），则判「审查结论失效，须重审该 Gate」并阻断交付。存量旧记录无指纹字段 → 跳过（向后兼容）。
+   > 单独审查某份素材时，用 `--asset` 指定其路径，判定只覆盖这份文件。整批就绪后，不带 `--asset` 完成本 Gate 的最终签核。
 7. 不合格 → 状态标「返工中」→ 调整重生成（≤3代，**质检通过后才能进入下一环节**）
 8. 每集生成阶段结束跑 `audit_project.py` 全面一致性审查
    > **跨集角色一致性（C4，提示级）**：系列化（≥2 集）项目，audit 会把**同名角色参考图**跨集做 dHash 视觉比对（like-with-like，比关键帧粗判更可靠），疑似漂移 → `[提示]`（**永不 FAIL、不阻断交付**），点名角色/两集/距离，须人工或 AI 视觉确认是否同一角色。单集项目 / 无角色资产 / 缺 Pillow → 自动跳过。阈值为临时保守值，产出多集后应据实校准；pHash 抓不住细微五官漂移，系列人物一致性仍以 G1 人审为准。
 
-> **声音一致性纪律（强制执行）**：**旁白语速全季锁定（`声音配置.yaml rate_lock`），时长差由视频/剪辑/环境音吸收——绝不逐镜变速或拉伸旁白音频**（`check_audio.py` 自动检测：镜头间语速漂移>15% 即 FAIL）。所有镜头旁白必须使用相同音色/语速/音量配置（tts.py --all 自动写入 声音配置.yaml）；使用本平台 text_to_audio_plus 时，所有镜头必须使用完全相同的声音描述（音色/语速/语调/环境，写入 声音配置.yaml），第一个镜头生成后，后续镜头生成 prompt 沿用同一声音描述（audio_to_audio_plus 参考URL方案已被弃用，不再使用）；剪辑时使用 edit_episode.py --crossfade（默认0.3秒）进行旁白交叉淡入淡出，--no-normalize 关闭音量标准化（默认开启）。
+> **声音一致性纪律（强制执行）**：**旁白语速全季锁定（`声音配置.yaml rate_lock`），时长差由视频/剪辑/环境音吸收——绝不逐镜变速或拉伸旁白音频**（`check_audio.py` 自动检测：镜头间语速漂移>15% 即 FAIL）。所有镜头旁白必须使用相同音色/语速/音量配置（tts.py --all 自动写入 声音配置.yaml）；使用本平台 text_to_audio_plus 时，所有镜头必须使用完全相同的声音描述（音色/语速/语调/环境，写入 声音配置.yaml），第一个镜头生成后，后续镜头生成 prompt 沿用同一声音描述（audio_to_audio_plus 参考URL方案已被弃用，不再使用）；剪辑时使用 edit_episode.py --crossfade（默认0.3秒）在声轨片段边界淡入淡出，保留镜头入点和静音间隔，--no-normalize 关闭音量标准化（默认开启）。
 >
 > **深度内容审核纪律（强制执行）**：技术质检通过 ≠ 内容审核通过。每个资产生成后必须按 05_审查/内容审核清单.md 逐项确认：关键帧7大类（人物一致/肢体完整/动作合理/构图合理/场景合理/人-物关系/红线），视频7大类（动作连贯/运动合理/运动中肢体完整/与关键帧一致/场景元素一致/主体稳定/红线），音频6大类（音色一致/语速一致/情绪连贯/内容准确/音频质量/衔接自然）。任何一项不通过必须立即返工。
 
 ## S4 剪辑成片（确认方案后导出）
 
 1. 提出剪辑方案（时间线结构/混音/字幕/调色）→ 请用户确认
-2. **标准化剪辑**：`python scripts/edit_episode.py <项目>`（按时间轴拼接适配后视频+旁白，可选 --bgm/--subtitle，自动验证音画同步）→ 导出 `成片/{集}_v1.mp4`
+2. **标准化剪辑**：`python scripts/edit_episode.py <项目>`（按时间轴拼接适配后视频+旁白，可选 --bgm/--subtitle，自动验证音画同步）→ 默认导出 `成片/{集}_vN.mp4`，按已有版本递增。旁白和对白从本镜头的时间轴入点播放。
 3. 首次运行 `python scripts/run_gate.py <项目> --gate G5` 生成判定表。请用户试看成片，按证据填好逐项判定和综述，再用同一命令加 `--apply --reviewer human` 写回。
 4. **交付前强制检查**：`python scripts/pre_deliver_check.py <项目> --run-quality`（时间轴完整+G0-G5通过+四类质检无FAIL+音画同步+无红线违规；G6 属发布门，发布前另行执行）
 5. **状态流转**：剪辑中 → G5 通过且 pre_deliver 无 FAIL → 置 `状态.yaml` episode.status = **待发布**（等待 S5 发布决策）

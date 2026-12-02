@@ -17,9 +17,10 @@ init_project.py — 初始化 AI 创作项目（纯数据工作区）
     agent 写数据时从模板读取参考（SKILL.md / MANIFEST.yaml 指引）
 退出码: 0=成功, 1=失败
 """
-import os, sys, shutil, argparse, shlex
+import os, sys, shutil, argparse, shlex, tempfile
+from pathlib import Path
 
-from _common import create_episode_dirs
+from _common import create_episode_dirs, yaml_or_exit
 
 # 项目目录骨架（只建目录，不放模板文件）
 PROJECT_DIRS = [
@@ -49,32 +50,33 @@ def main():
     mode = 'standalone' if args.standalone else '轻量(纯数据工作区)'
     print(f'[模式] {mode}')
 
-    # ---- 创建目录骨架 ----
-    for d in PROJECT_DIRS:
-        os.makedirs(os.path.join(target, d), exist_ok=True)
-    create_episode_dirs(os.path.join(target, '02_执行', '第01集'))
-    print('[OK] 目录骨架已创建（01_内容/02_执行/03_工具/04_素材库/05_审查/记录）')
-
-    # ---- 先复制模板（standalone 整体复制 / 轻量仅平台.yaml），再生成权威项目数据 ----
-    # 顺序关键（修复：standalone 覆盖 bug）：模板含占位 01_内容/剧集总览/剧集总览.yaml（episodes: []），
-    #   _copy_standalone 用 dirs_exist_ok=True 整体复制；若先生成剧集总览再复制，占位模板会**覆盖**已登记的
-    #   第01集与项目名。故须「先复制模板、后写生成文件」，令 init 生成的权威数据取胜。
-    project_name = args.name or os.path.basename(target.rstrip('/\\'))
-    if args.standalone:
-        _copy_standalone(template, target)
-    else:
-        # 轻量模式：复制平台.yaml 模板到项目侧（G0-1/G6-6 审查与 audit 第9类校验需要项目侧登记文件）
-        import shutil as _sh
-        tpl_platform = os.path.join(template, '03_工具', '平台', '平台.yaml')
-        proj_platform = os.path.join(target, '03_工具', '平台', '平台.yaml')
-        if os.path.exists(tpl_platform) and not os.path.exists(proj_platform):
-            _sh.copyfile(tpl_platform, proj_platform)
-            print('[OK] 已生成 03_工具/平台/平台.yaml（模板默认值，请登记实际选用平台与规格）')
-
-    # ---- 生成剧集总览（项目数据起点）----
-    _write_overview(target, project_name)
-    # ---- 生成确认记录骨架（A2：引导式流程的用户确认留痕）----
-    _write_confirmations(target, project_name)
+    project_name = args.name if args.name is not None else os.path.basename(target)
+    target_path = Path(target).resolve()
+    if args.standalone and Path(template) in target_path.parents:
+        print('[错误] 独立项目须建在模板目录之外，以免复制项目自身')
+        return 1
+    yaml = yaml_or_exit()
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=target_path.parent, prefix='.新建项目-') as tmp:
+            work = Path(tmp) / 'project'
+            for directory in PROJECT_DIRS:
+                (work / directory).mkdir(parents=True, exist_ok=True)
+            create_episode_dirs(work / '02_执行/第01集')
+            if args.standalone:
+                _copy_standalone(template, work)
+            else:
+                platform = '03_工具/平台/平台.yaml'
+                if (Path(template) / platform).is_file():
+                    shutil.copyfile(Path(template) / platform, work / platform)
+            _write_overview(work, project_name, yaml)
+            _write_confirmations(work)
+            if os.path.lexists(target):
+                raise FileExistsError(f'目标路径已存在: {target}')
+            os.rename(work, target)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f'[错误] {exc}')
+        return 1
 
     print()
     print(f'制作项目目录：{target}')
@@ -95,12 +97,7 @@ def main():
     print(f'  4. 在以下目录运行脚本：{reference_dir}')
     if os.name == 'nt':
         print('     Windows 示例适用于 PowerShell。')
-    if args.standalone:
-        print('     先用帮助命令确认本地工具可用：')
-        print('     python scripts/new_episode.py --help')
-        print('     刚初始化时，S0 会报告首集状态仍是占位、分镜缺少确认。填写真实数据并记录确认后再运行：')
-    else:
-        print('     可先校验轻量骨架，填写项目配置和需求确认后再复核：')
+    print('     可先校验新建骨架，填写项目配置和需求确认后再复核：')
     print(f'     python scripts/validate.py {project_arg} --stage S0')
     print('     内容与分镜就绪后按相应阶段校验，再做审查或增集：')
     print(f'     python scripts/run_gate.py {project_arg} --gate G0')
@@ -108,16 +105,17 @@ def main():
     print(f'     python scripts/new_episode.py {project_arg} 第02集 --title "新集标题"')
     return 0
 
-def _write_overview(target, project_name):
+def _write_overview(target, project_name, yaml):
     """生成剧集总览（登记第01集），项目数据起点"""
     overview = os.path.join(target, '01_内容', '剧集总览', '剧集总览.yaml')
-    content = f'''# 剧集总览 · {project_name}
+    name_scalar = yaml.safe_dump(project_name, default_style='"', allow_unicode=True, width=sys.maxsize).strip()
+    content = f'''# 剧集总览
 # 项目数据起点（由 init_project.py 生成）。agent 按需修改项目配置，并随 S1-S5 推进更新各集状态。
 project:
-  name: {project_name}
+  name: {name_scalar}
   genre: （填写题材，如：治愈系生活短剧）
   platforms: [（填写平台，如：B站）]
-  main_aspect: 16:9          # 16:9 或 9:16，全系列不变
+  main_aspect: "16:9"          # 16:9 或 9:16，全系列不变
   episode_duration: （如：50s）
   planned_episodes: （如：12）
   budget_per_episode: （如：XX积分）
@@ -141,16 +139,18 @@ episodes:
       - 审查通过
       - 发布
 '''
+    if yaml.safe_load(content)['project']['name'] != project_name:
+        raise ValueError('项目名称序列化失败')
     with open(overview, 'w', encoding='utf-8', newline='') as f:
         f.write(content)
-    print(f'[OK] 剧集总览已生成（登记 第01集）: {overview}')
+    print('[OK] 剧集总览已生成（登记 第01集）')
 
-def _write_confirmations(target, project_name):
+def _write_confirmations(target):
     """A2：生成确认记录骨架——引导式流程「请用户确认」的可审计留痕。
     缺文件=旧项目（validate 仅 warn）；新项目经 init_project 必有 → validate 按 stage 强制对应段非占位。
     confirmed_by: user（用户直接确认）| agent代填（agent 依据用户表述代记，validate 会额外 warn 提示复核）。"""
     conf = os.path.join(target, '01_内容', '确认记录.yaml')
-    content = f'''# 确认记录 · {project_name}
+    content = '''# 确认记录
 # 引导式流程的用户确认留痕（由 init_project.py 生成骨架，agent 随各阶段确认后填写）。
 # 纪律：任何创作信息不得臆造；confirmed_by=agent代填 表示 agent 依据用户表述代记，建议用户复核。
 需求引导:                    # S0.5 九问（项目级4 + 内容级5）
@@ -185,14 +185,14 @@ def _write_confirmations(target, project_name):
 '''
     with open(conf, 'w', encoding='utf-8', newline='') as f:
         f.write(content)
-    print(f'[OK] 确认记录已生成（用户确认留痕骨架）: {conf}')
+    print('[OK] 确认记录已生成（用户确认留痕骨架）')
 
 def _copy_standalone(template, target):
     """standalone：完整复制模板（数据模板 + 工具层 + MANIFEST）"""
     ignore = shutil.ignore_patterns('__pycache__', '*.pyc')
     for name in os.listdir(template):
         src = os.path.join(template, name)
-        if name.startswith('.') or name in ('scripts',) and False:
+        if name.startswith('.'):
             continue
         if os.path.isdir(src):
             shutil.copytree(src, os.path.join(target, name), ignore=ignore,

@@ -8,7 +8,7 @@ platforms:
     type: 视频/图像/音频生成
     capabilities: [文生图, 图生图, 图像编辑, 文生视频, 图生视频, 首尾帧, 语音合成, 音乐生成]
     pricing: 内置积分
-    output: {max_duration_s: 15, min_duration_s: 4, aspects: [16:9, 9:16, 1:1], format: MP4}
+    output: {max_duration_s: 15, min_duration_s: 4, aspects: ["16:9", "9:16", "1:1"], format: MP4}
     access: 本平台内置          # agent 自带工具生成：generate_asset 出「生成工单」→ agent 调内置工具 → 按权威命名落盘
     api_ref: agent 内置 图像生成/视频生成/语音合成/音乐生成 工具
     # 原生音频能力声明（与 平台插件/*.yaml 的 audio_capability 同 schema；缺省/置假=不支持→走「统一TTS旁白+分层环境音」回退，始终可用）
@@ -36,7 +36,7 @@ platforms:
     type: 视频生成
     capabilities: [图生视频, 文生视频, 首尾帧, 运镜控制]
     pricing: 积分/订阅
-    output: {max_duration_s: 5, aspects: [16:9, 9:16, 1:1]}
+    output: {max_duration_s: 5, aspects: ["16:9", "9:16", "1:1"]}
     access: （填写：连接器/MCP/CLI/API/手动 选一）  # 接入方式（见 SKILL.md「平台接入」节；CLI 如 kling/dreamina）。注：agent 自带生成见 P00「本平台内置」，此处填本项目实际选用方式
     api_ref: 可灵连接器(kling-ai) 或 开放平台API文档
     license: null          # 核对后填写：可商用/需署名/限制
@@ -49,7 +49,7 @@ platforms:
     type: 图像生成
     capabilities: [文生图, 图生图, 参考图, 局部重绘]
     pricing: 积分/订阅
-    output: {aspects: [16:9, 9:16, 1:1]}
+    output: {aspects: ["16:9", "9:16", "1:1"]}
     access: （填写：连接器/API/手动 选一）
     api_ref: 即梦连接器 或 开放平台API文档
     license: null          # 核对后填写

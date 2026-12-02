@@ -3,6 +3,8 @@
 #   1. 判定表 {第XX集}_G{n}.yaml —— run_gate --gate G{n} 生成（items 的 result/note 待填），--apply 校验后写回状态
 #      强制字段：reviewer（agent|human）、review_completed、review_time、review_note（审查综述）、逐项 note（判定依据）
 #   2. 总记录 {第XX集}_gate.yaml —— run_gate --apply 自动追加 records 段；issues 段由 agent/人工补记
+# 单资产判定只对指定文件生效；全部资产就绪后，以整批判定表签核整个 Gate。
+# 历次判定路径保存在 状态.yaml 的 gates.<Gate>.records，active_records 指向当前生效的判定。
 # 记录号格式：gate 判定 {gate}-MMDD（脚本自动，如 G3-0915）；问题记录 R-###（素材）/E-###（成片）/C-###（一致性），不跨类型复用。
 # 使用前删除各段示例条目。
 

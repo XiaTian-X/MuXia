@@ -1,106 +1,165 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-new_episode.py — 新建一集
-用法: python new_episode.py <项目路径> 第02集 [--title 标题]
-动作:
-  1. 从模板 _集模板/ 复制集内结构到 02_执行/{集数}/（占位符 第XX集 → 实际集数）
-  2. 更新 01_内容/剧集总览/剧集总览.yaml 增加该集条目
-集模板源：模板 02_执行/_集模板/（工具层在模板，项目不复制）
-退出码: 0=成功, 1=失败
-"""
-import os, sys, shutil, argparse, re
+"""从项目或模板的 _集模板 建立一集，并在剧集总览中登记。"""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import textwrap
 
-from _common import create_episode_dirs
+from _common import create_episode_dirs, file_lock, yaml_or_exit
 
-# 工具层定位：脚本位于 <模板>/scripts/，模板根 = scripts/..
-TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
+TEMPLATE_DIR = Path(__file__).resolve().parent.parent
+
+
+def updated_overview(text, episode, title, yaml):
+    """按 YAML 结构定位 episodes，在原文内追加，保留其余字段、注释和换行。"""
+    data = yaml.safe_load(text)
+    if not isinstance(data, dict):
+        raise ValueError('剧集总览须为 YAML 映射')
+    episodes = data.get('episodes')
+    if episodes is None:
+        episodes = []
+    if not isinstance(episodes, list) or not all(isinstance(row, dict) for row in episodes):
+        raise ValueError('剧集总览 episodes 须为分集条目列表')
+    existing = [row for row in episodes if row.get('episode') == episode]
+    if len(existing) > 1:
+        raise ValueError(f'剧集总览有重复的 {episode} 登记')
+    if existing:
+        return text, existing[0].get('title') or title
+
+    entry = dict(episode=episode, title=title, synopsis='（一句话梗概）',
+                 status='待策划', depends_on=[], milestones=[])
+    expected = dict(data, episodes=[*episodes, entry])
+    tree = yaml.compose(text)
+    nodes = [value for key, value in tree.value if key.value == 'episodes']
+    if len(nodes) > 1:
+        raise ValueError('剧集总览的 episodes 键重复')
+    newline = '\r\n' if '\r\n' in text else '\n'
+    dump = dict(allow_unicode=True, sort_keys=False, width=sys.maxsize, line_break=newline)
+    if nodes and isinstance(nodes[0], yaml.SequenceNode) and not nodes[0].flow_style:
+        node = nodes[0]
+        idx = node.end_mark.index
+        block = yaml.safe_dump([entry], **dump)
+        block = textwrap.indent(block, ' ' * node.start_mark.column)
+        if idx and text[idx - 1] not in '\r\n':
+            block = newline + block
+        updated = text[:idx] + block + text[idx:]
+    elif nodes and isinstance(nodes[0], yaml.SequenceNode):
+        # 在流式列表的收括号前插入。既有元素可跨行、有注释或尾逗号。
+        node = nodes[0]
+        idx = node.end_mark.index - 1
+        seq_tokens = list(yaml.scan(text[node.start_mark.index:node.end_mark.index]))
+        separator = ', ' if episodes and not isinstance(seq_tokens[-3], yaml.FlowEntryToken) else ''
+        literal = yaml.safe_dump(entry, default_flow_style=True, **dump).strip()
+        updated = text[:idx] + separator + literal + text[idx:]
+    elif nodes:
+        node = nodes[0]
+        literal = yaml.safe_dump([entry], default_flow_style=True, **dump).strip()
+        updated = text[:node.start_mark.index] + ' ' + literal + text[node.end_mark.index:]
+    elif not tree.flow_style:
+        idx = tree.end_mark.index
+        block = yaml.safe_dump({'episodes': [entry]}, **dump)
+        updated = text[:idx] + newline + block + text[idx:]
+    else:
+        updated = yaml.safe_dump(expected, **dump)
+    # 别名、合并等少见结构可能影响其他字段；以数据等价性保护原总览。
+    try:
+        exact = yaml.safe_load(updated) == expected
+    except yaml.YAMLError:
+        exact = False
+    if not exact:
+        updated = yaml.safe_dump(expected, **dump)
+    if yaml.safe_load(updated) != expected:
+        raise ValueError('写入校验失败，剧集总览未更改')
+    return updated, title
+
+
+def prepare_episode(template, dest, episode, title, yaml):
+    create_episode_dirs(dest)
+    for path in template.rglob('*'):
+        target = dest / path.relative_to(template)
+        if path.is_dir():
+            target.mkdir(exist_ok=True)
+        elif path.suffix in ('.yaml', '.yml'):
+            source = path.read_bytes().decode('utf-8')
+            # 替换 YAML 字符串实际值，不把用户输入拼接成 YAML 语法。
+            changes = []
+            for token in yaml.scan(source):
+                if not isinstance(token, yaml.ScalarToken):
+                    continue
+                value = token.value.replace('第XX集', episode)
+                if path.name == '状态.yaml' and token.value == '（填写标题）':
+                    value = title
+                if value != token.value:
+                    quoted = yaml.safe_dump(value, default_style='"', allow_unicode=True,
+                                            width=sys.maxsize).strip()
+                    changes.append((token.start_mark.index, token.end_mark.index, quoted))
+            for start, end, replacement in reversed(changes):
+                source = source[:start] + replacement + source[end:]
+            yaml.safe_load(source)
+            target.write_bytes(source.encode('utf-8'))
+
+
+def create_episode(project, episode, title, yaml):
+    if (not episode or episode.startswith(('.', '_')) or '/' in episode or '\\' in episode
+            or os.path.splitdrive(episode)[0]):
+        raise ValueError('集号须为单个集目录名，如 第02集')
+    overview = project / '01_内容/剧集总览/剧集总览.yaml'
+    exec_root = project / '02_执行'
+    if not overview.is_file() or not exec_root.is_dir():
+        raise ValueError('项目缺少剧集总览或执行目录，请先初始化项目')
+    template = exec_root / '_集模板'
+    if not template.is_dir():
+        template = TEMPLATE_DIR / '02_执行/_集模板'
+    if not template.is_dir():
+        raise ValueError('未找到集模板')
+    dest = exec_root / episode
+    with file_lock(overview.parent / '.new_episode.lock'):
+        if os.path.lexists(dest):
+            raise ValueError(f'集目录已存在: {dest}')
+        original = overview.read_bytes()
+        text = original.decode('utf-8')
+        updated, actual_title = updated_overview(text, episode, title, yaml)
+        with tempfile.TemporaryDirectory(dir=exec_root, prefix='_新集-') as ep_tmp, \
+                tempfile.TemporaryDirectory(dir=overview.parent, prefix='.总览-') as ov_tmp:
+            staged_ep = Path(ep_tmp) / episode
+            prepare_episode(template, staged_ep, episode, actual_title, yaml)
+            staged_overview = Path(ov_tmp) / 'new.yaml'
+            backup = Path(ov_tmp) / 'old.yaml'
+            if overview.read_bytes() != original:
+                raise ValueError('准备新集时总览已被其他程序修改，请重试')
+            if updated != text:
+                shutil.copy2(overview, backup)
+                shutil.copy2(overview, staged_overview)
+                staged_overview.write_bytes(updated.encode('utf-8'))
+                os.replace(staged_overview, overview)
+            # 先登记后发布目录。中途进程退出后，重试可以沿用预登记条目。
+            try:
+                os.rename(staged_ep, dest)
+            except OSError:
+                if updated != text:
+                    os.replace(backup, overview)
+                raise
+    print(f'[OK] {episode} 已建立并登记: {dest}')
+
 
 def main():
-    ap = argparse.ArgumentParser(description='新建一集')
-    ap.add_argument('project', help='项目路径')
-    ap.add_argument('episode', help='集数（如 第02集）')
-    ap.add_argument('--title', default=None, help='集标题')
-    args = ap.parse_args()
-
-    proj = os.path.abspath(args.project)
-    ep_dir = os.path.join(proj, '02_执行', args.episode)
-    if os.path.exists(ep_dir):
-        print(f'[错误] 集目录已存在: {ep_dir}')
+    parser = argparse.ArgumentParser(description='新建一集')
+    parser.add_argument('project', help='项目路径')
+    parser.add_argument('episode', help='集数（如 第02集）')
+    parser.add_argument('--title', default='（填写标题）', help='集标题')
+    args = parser.parse_args()
+    yaml = yaml_or_exit()
+    try:
+        create_episode(Path(args.project).resolve(), args.episode, args.title, yaml)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        print(f'[错误] {exc}')
         return 1
-
-    # 集模板源：优先项目内（standalone 自包含），否则模板（轻量项目）
-    tpl = os.path.join(proj, '02_执行', '_集模板')
-    if not os.path.exists(tpl):
-        tpl = os.path.join(TEMPLATE_DIR, '02_执行', '_集模板')
-    if not os.path.exists(tpl):
-        print(f'[错误] 未找到集模板（项目或模板均无）: {tpl}')
-        return 1
-    create_episode_dirs(ep_dir)
-    copied = []
-    for root, dirs, files in os.walk(tpl):
-        rel = os.path.relpath(root, tpl)
-        dst = ep_dir if rel == '.' else os.path.join(ep_dir, rel)
-        os.makedirs(dst, exist_ok=True)
-        for f in files:
-            if f.endswith(('.yaml', '.yml')):
-                shutil.copy2(os.path.join(root, f), os.path.join(dst, f))
-                copied.append(os.path.join(dst, f))
-
-    # 占位符替换：第XX集 → 实际集数（状态/成片记录/复盘中的 id、title、文件路径）
-    n_repl = 0
-    for f in copied:
-        with open(f, encoding='utf-8') as fh:
-            c = fh.read()
-        if '第XX集' in c:
-            c = c.replace('第XX集', args.episode)
-            with open(f, 'w', encoding='utf-8') as fh:
-                fh.write(c)
-            n_repl += c.count(args.episode)
-    print(f'[OK] 已创建 {args.episode} 目录: {ep_dir}')
-    if n_repl:
-        print(f'[OK] 占位符「第XX集」已替换为「{args.episode}」（{len(copied)} 个文件）')
-
-    # 更新剧集总览：在 episodes: 块末尾插入（文件尾直接追加会在 episodes 非末键时产生非法 YAML）
-    overview = os.path.join(proj, '01_内容', '剧集总览', '剧集总览.yaml')
-    if os.path.exists(overview):
-        import re as _re
-        with open(overview, encoding='utf-8') as f:
-            lines = f.read().splitlines()
-        if any(_re.search(r'episode\s*:\s*%s\s*$' % _re.escape(args.episode), ln) for ln in lines):
-            print(f'[提示] 剧集总览已包含 {args.episode}，跳过登记')
-        else:
-            idx = None
-            for i, ln in enumerate(lines):
-                if _re.match(r'^episodes\s*:', ln):
-                    idx = i
-                    break
-            if idx is None:
-                lines.append('episodes:')
-                idx = len(lines) - 1
-            # 定位 episodes 块末尾（下一个顶层键或 EOF 前最后一行块内容）
-            j = idx + 1
-            last_item = idx
-            while j < len(lines):
-                s = lines[j]
-                if s.strip() and not s[0].isspace() and not s.lstrip().startswith('#'):
-                    break  # 下一顶层键
-                if s.strip():
-                    last_item = j
-                j += 1
-            entry = [
-                f'  - episode: {args.episode}',
-                f'    title: {args.title or "（填写标题）"}',
-                '    synopsis: （一句话梗概）',
-                '    status: 待策划',
-                '    depends_on: []',
-                '    milestones: []',
-            ]
-            lines[last_item + 1:last_item + 1] = entry
-            with open(overview, 'w', encoding='utf-8') as f:
-                f.write('\n'.join(lines) + '\n')
-            print(f'[OK] 剧集总览已追加 {args.episode}（episodes 块内插入）')
     return 0
+
 
 if __name__ == '__main__':
     sys.exit(main())

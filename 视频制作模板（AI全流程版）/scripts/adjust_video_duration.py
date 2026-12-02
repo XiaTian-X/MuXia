@@ -21,12 +21,13 @@ adjust_video_duration.py — 根据时间轴自动适配视频时长（解决音
   python scripts/adjust_video_duration.py <项目路径> [--episode 第01集] [--dry-run]
 依赖: ffmpeg
 """
-import os, sys, argparse, subprocess, json
+import os, sys, argparse, subprocess, json, tempfile
 
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 sys.path.insert(0, TEMPLATE_DIR)
 sys.path.insert(0, os.path.join(TEMPLATE_DIR, 'scripts'))
-from _common import load_y, find_episode_dir  # noqa: E402
+from _audio import has_audio_stream
+from _common import EpisodeMedia, media_sha256, adaptation_inputs, adaptation_matches, load_y, find_episode_dir  # noqa: E402
 
 
 def ffprobe_available():
@@ -48,65 +49,8 @@ def get_video_duration(path):
         return None
 
 
-def find_source_video(ep, shot_id):
-    """查找镜头的原始视频（段级精确匹配，支持多场景前缀 S01/S02/…与权威代次命名）。
-    权威命名 S{场景}_{镜头}_{代}_OK.mp4；兼容 _adj（已适配）/_vN/无代次旧式/镜头NN 前缀。
-    择优次序：_adj > _OK（取最高代次）> _vN（取最高版）> 其他。无匹配返回 None（宁缺勿错，防串味）。"""
-    video_dir = os.path.join(ep, '资产', '镜头视频')
-    if not os.path.isdir(video_dir):
-        return None
-    import re
-    m = re.search(r'(\d+)', shot_id)
-    num = int(m.group(1)) if m else None
-    if num is None:
-        return None
-
-    def belongs(stem):
-        parts = stem.split('_')
-        if len(parts) >= 2 and parts[1].isdigit() and int(parts[1]) == num:
-            return True                      # S01_01… / SC02_03… 等：第二段为镜头号
-        if re.match(r'^镜头0*%d(_|$)' % num, stem):
-            return True                      # 镜头01_adj 等变体
-        return False
-
-    cands = [f for f in sorted(os.listdir(video_dir))
-             if f.lower().endswith('.mp4') and belongs(os.path.splitext(f)[0])]
-    if not cands:
-        return None
-
-    def rank(f):
-        if '_adj' in f:
-            return (0, 0)
-        g = re.search(r'_(\d+)_OK\.mp4$', f)
-        if g:
-            return (1, -int(g.group(1)))     # _OK 带代次：取最高代次
-        if f.endswith('_OK.mp4'):
-            return (1, 0)
-        v = re.search(r'_v(\d+)\.mp4$', f)
-        if v:
-            return (2, -int(v.group(1)))
-        return (3, 0)
-
-    return os.path.join(video_dir, sorted(cands, key=rank)[0])
-
-
 # 慢放限幅：与 build_timeline.SLOW_LIMIT 一致，超过则拒绝慢放（应走拆镜/拼接）
 SLOW_LIMIT = 1.2
-
-
-def _has_audio_stream(path):
-    """用 ffprobe 检测视频文件是否含音频流（修复静音视频 [0:a] 滤镜崩溃）"""
-    try:
-        r = subprocess.run(
-            ['ffprobe', '-v', 'quiet', '-print_format', 'json',
-             '-select_streams', 'a', '-show_streams', path],
-            capture_output=True, text=True, timeout=30)
-        if r.returncode != 0:
-            return False
-        streams = json.loads(r.stdout).get('streams', [])
-        return len(streams) > 0
-    except Exception:
-        return False
 
 
 def adjust_crop(src, dst, target_dur):
@@ -133,7 +77,7 @@ def adjust_slow(src, dst, target_dur, src_dur, max_factor=SLOW_LIMIT):
 
     vf = f'setpts={factor:.6f}*PTS'
 
-    if _has_audio_stream(src):
+    if has_audio_stream(src):
         # 音频同步放慢：atempo 是「播放速度倍率」，视频拉长 factor 倍 → 音频须 atempo=1/factor
         # atempo 只支持 0.5-2.0，超过需链式
         tempo = 1.0 / factor if factor > 0 else 1.0
@@ -168,10 +112,10 @@ def adjust_concat(src, dst, target_dur, src_dur):
         return False, '源视频时长为0'
     loops = int(target_dur / src_dur) + 1
     # 生成 concat 列表
-    import tempfile
     list_file = tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False, encoding='utf-8')
+    escaped = os.path.abspath(src).replace(os.sep, '/').replace("'", "'\\''")
     for _ in range(loops):
-        list_file.write(f"file '{src}'\n")
+        list_file.write(f"file '{escaped}'\n")
     list_file.close()
     # 拼接后裁剪
     tmp_concat = dst + '.tmp.mp4'
@@ -222,6 +166,7 @@ def main():
 
     success, skipped, failed = [], [], []
 
+    media = EpisodeMedia(ep)
     for item in shots:
         shot_id = item.get('shot', '')
         raw_method = item.get('video_adjustment', 'direct')
@@ -249,78 +194,81 @@ def main():
         print(f'  目标时长: {target_dur:.1f}s | 适配方式: {raw_method}→{method}'
               + (' | 原生音频' if native_audio else ''))
 
-        if method == 'direct':
-            # 直接用源视频，无需调整，但验证时长是否匹配
-            src = find_source_video(ep, shot_id)
-            if src:
-                src_dur = get_video_duration(src) or 0
-                dur_diff = abs(src_dur - target_dur) if src_dur > 0 else 0
-                if dur_diff > 0.5:
-                    # 时长偏差过大：优先慢放兜底，但受原生音频/限幅/方向守卫
-                    ratio = target_dur / src_dur if src_dur > 0 else 0.0
-                    if native_audio or ratio > SLOW_LIMIT or target_dur < src_dur:
-                        reason = ('原生音频禁慢放' if native_audio else
-                                  f'系数{ratio:.2f}x超{SLOW_LIMIT}x限幅' if ratio > SLOW_LIMIT else
-                                  '目标短于源')
-                        print(f'  ⚠️ 时长偏差 {dur_diff:.1f}s（{reason}），改用 concat 拼接')
-                        method = 'concat'
-                    else:
-                        print(f'  ⚠️ 时长偏差 {dur_diff:.1f}s（源{src_dur:.1f}s / 目标{target_dur:.1f}s，'
-                              f'系数{ratio:.2f}x≤{SLOW_LIMIT}x），自动改用 slow 慢放')
-                        method = 'slow'
-                    # 继续执行下面的适配逻辑
-                else:
-                    item['video_source'] = os.path.relpath(src, ep)
-                    print(f'  ✅ 无需调整，直接使用: {os.path.basename(src)} ({src_dur:.1f}s)')
-                    success.append(shot_id)
-                    continue
-            else:
-                print(f'  ⚠️ 未找到源视频')
-                skipped.append(shot_id)
-                continue
-
-        if os.path.exists(out_path) and not args.force:
-            item['video_source'] = f'资产/镜头视频/{out_name}'
-            print(f'  ✅ 已存在适配视频，跳过（--force 可覆盖）')
-            skipped.append(shot_id)
-            continue
-
-        src = find_source_video(ep, shot_id)
-        if not src:
-            print(f'  ❌ 未找到源视频（请先生成镜头视频）')
+        try:
+            src = media.original_video(shot_id, item)
+        except ValueError as exc:
+            print(f'  ❌ {exc}')
             failed.append(shot_id)
             continue
-
-        src_dur = get_video_duration(src) or 0
-        print(f'  源视频: {os.path.basename(src)} ({src_dur:.1f}s)')
-
-        if args.dry_run:
-            print(f'  [dry-run] 将执行 {method} → {out_name}')
+        if not src or not os.path.isfile(src):
+            print(f'  ❌ 缺少原始视频：{src or shot_id}')
+            failed.append(shot_id)
+            continue
+        src_dur = get_video_duration(src)
+        if not src_dur or target_dur <= 0:
+            print(f'  ❌ 原片时长不可读或目标时长无效：{src}')
+            failed.append(shot_id)
+            continue
+        source_rel = os.path.relpath(src, ep).replace(os.sep, '/')
+        if method == 'direct' and abs(src_dur - target_dur) <= 0.5:
+            item['video_original'] = item['video_source'] = source_rel
+            item.pop('video_adaptation', None)
+            print(f'  ✅ 直接使用原片: {os.path.basename(src)} ({src_dur:.1f}s)')
             success.append(shot_id)
             continue
+        if method == 'direct':
+            ratio = target_dur / src_dur
+            method = 'slow' if not native_audio and 1 <= ratio <= SLOW_LIMIT else 'concat'
 
-        if method == 'crop':
-            ok, msg = adjust_crop(src, out_path, target_dur)
-        elif method == 'slow':
-            ok, msg = adjust_slow(src, out_path, target_dur, src_dur)
-        elif method == 'concat':
-            ok, msg = adjust_concat(src, out_path, target_dur, src_dur)
-        else:
-            ok, msg = False, f'未知适配方式: {method}'
-
-        if ok and os.path.exists(out_path):
-            out_dur = get_video_duration(out_path) or 0
-            item['video_source'] = f'资产/镜头视频/{out_name}'
-            print(f'  ✅ 适配完成: {out_name} ({out_dur:.1f}s)')
+        try:
+            inputs = adaptation_inputs(ep, src, item)
+            if not args.force and adaptation_matches(inputs, item, out_path):
+                item['video_original'] = source_rel
+                item['video_source'] = os.path.relpath(out_path, ep).replace(os.sep, '/')
+                print(f'  ✅ 复用已核对原片与参数的适配视频: {out_name}')
+                skipped.append(shot_id)
+                continue
+            if args.dry_run:
+                print(f'  [dry-run] {os.path.basename(src)} → {method} → {out_name}')
+                success.append(shot_id)
+                continue
+            with tempfile.TemporaryDirectory(dir=video_dir, prefix='.adapt-') as work:
+                output = os.path.join(work, 'output.mp4')
+                if method == 'crop':
+                    ok, msg = adjust_crop(src, output, target_dur)
+                elif method == 'slow':
+                    ok, msg = adjust_slow(src, output, target_dur, src_dur)
+                elif method == 'concat':
+                    ok, msg = adjust_concat(src, output, target_dur, src_dur)
+                else:
+                    ok, msg = False, f'未知适配方式: {method}'
+                if not ok:
+                    raise ValueError(msg[:200])
+                output_duration = get_video_duration(output)
+                if not output_duration or abs(output_duration - target_dur) > 0.5:
+                    raise ValueError(f'产物时长 {output_duration!r}s 未达到目标 {target_dur:g}s，请调整策略或更换原片')
+                if inputs['source_sha256'] != media_sha256(src):
+                    raise ValueError('适配期间原片已改变，请重新执行')
+                output_hash = media_sha256(output)
+                os.replace(output, out_path)
+            item['video_original'] = source_rel
+            item['video_source'] = os.path.relpath(out_path, ep).replace(os.sep, '/')
+            item['video_adaptation'] = {'inputs': inputs, 'output_duration_s': output_duration,
+                                        'output_sha256': output_hash}
+            print(f'  ✅ 已适配 {os.path.basename(src)} → {out_name}')
             success.append(shot_id)
-        else:
-            print(f'  ❌ 适配失败: {msg[:200]}')
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f'  ❌ 适配失败: {exc}')
             failed.append(shot_id)
 
     # 更新时间轴
     import yaml
-    with open(timeline_file, 'w', encoding='utf-8') as f:
-        yaml.dump(timeline, f, allow_unicode=True, sort_keys=False, default_flow_style=False)
+    if not args.dry_run and (success or skipped):
+        with tempfile.TemporaryDirectory(dir=ep, prefix='.timeline-') as work:
+            pending = os.path.join(work, '时间轴.yaml')
+            with open(pending, 'w', encoding='utf-8') as f:
+                yaml.safe_dump(timeline, f, allow_unicode=True, sort_keys=False)
+            os.replace(pending, timeline_file)
 
     print()
     print(f'=== 适配完成: 成功 {len(success)}, 跳过 {len(skipped)}, 失败 {len(failed)} ===')

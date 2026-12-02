@@ -1,21 +1,21 @@
 # 生成任务 · 模板
-# 复制为 02_执行/{第XX集}/任务.yaml。S1 阶段规划，S3 阶段按批次执行。
+# 复制为 02_执行/{第XX集}/任务.yaml。S2 阶段按分镜规划，S3 阶段按批次执行。
 # 批次依赖（先音频后视频，见 MANIFEST gate_dependencies）：批次二←批次一；批次三(旁白音频)←批次二；批次四(镜头视频)←批次三。
 
 batches:
   - id: 批次一_一致性资产
     depends_on: []
     tasks:
-      - {asset: 角色A参考图, target: 资产/角色资产/角色A_v1_正面.png, platform: 即梦, method: 文生图, spec: 16:9, prompt_from: 角色卡, max_attempts: 3}
-      - {asset: 场景氛围图_傍晚, target: 资产/场景资产/场景01_客厅_傍晚_v1.png, platform: 即梦, method: 文生图, spec: 16:9, prompt_from: 场景卡, max_attempts: 3}
-      - {asset: 场景氛围图_夜晚, target: 资产/场景资产/场景01_客厅_夜晚_v1.png, platform: 即梦, method: 图生图, spec: 16:9, prompt_from: 场景卡(傍晚变体), max_attempts: 3}
+      - {asset: 角色A参考图, target: 资产/角色资产/角色A_v1_正面.png, platform: 即梦, method: 文生图, spec: "16:9", prompt_from: 角色卡, max_attempts: 3}
+      - {asset: 场景氛围图_傍晚, target: 资产/场景资产/场景01_客厅_傍晚_v1.png, platform: 即梦, method: 文生图, spec: "16:9", prompt_from: 场景卡, max_attempts: 3}
+      - {asset: 场景氛围图_夜晚, target: 资产/场景资产/场景01_客厅_夜晚_v1.png, platform: 即梦, method: 图生图, spec: "16:9", prompt_from: 场景卡(傍晚变体), max_attempts: 3}
     gate: G1
 
   - id: 批次二_关键帧
     depends_on: [批次一_一致性资产]
     tasks:
-      - {shot: 镜头01, target: 资产/关键帧/S01_01_v1.png, platform: 即梦, method: 图生图, ref: 场景氛围图_傍晚, spec: 16:9, max_attempts: 3}
-      - {shot: 镜头02, target: 资产/关键帧/S01_02_v1.png, platform: 即梦, method: 图生图, ref: 场景氛围图_傍晚, spec: 16:9, max_attempts: 3}
+      - {shot: 镜头01, target: 资产/关键帧/S01_01_v1.png, platform: 即梦, method: 图生图, ref: 场景氛围图_傍晚, spec: "16:9", max_attempts: 3}
+      - {shot: 镜头02, target: 资产/关键帧/S01_02_v1.png, platform: 即梦, method: 图生图, ref: 场景氛围图_傍晚, spec: "16:9", max_attempts: 3}
       # 尾帧（首尾帧模式）：尾帧 = 下一镜头首帧（如镜头01 的尾帧即 S01_02_v1.png），无需另造命名，拼接更流畅；
       # 末镜头无下一镜头时可不填尾帧（单首帧模式）。
     gate: G2
@@ -28,8 +28,8 @@ batches:
       #   旁白字数受分镜 narration_char_budget 约束（=桶时长×语速）；时长余量由环境音(音效)底床填充。
       - {type: 旁白, shot: 镜头01, target: 资产/音频/旁白_镜头01.wav, platform: EdgeTTS, params: {timbre: 温柔女声, rate: "+0%"}}
       - {type: 旁白, shot: 镜头02, target: 资产/音频/旁白_镜头02.wav, platform: EdgeTTS, params: {timbre: 温柔女声, rate: "+0%"}}
-      - {type: 对白, shot: 镜头02, target: 资产/音频/角色A_S01_02.wav, platform: 剪映文本朗读, params: {timbre: 角色A音色, speed: 0.9}}
-      - {type: 音效, target: 资产/音频/环境音_S01.wav, source: 04_素材库/音效/, note: 环境音连续底床（P1 入分层混音，填充旁白静音段、吸收时长余量）}
+      - {type: 对白, shot: 镜头02, target: 资产/音频/对白_镜头02.wav, platform: 剪映文本朗读, params: {timbre: 角色A音色, speed: 0.9}}
+      - {type: 音效, target: 资产/音频/环境音_S01.wav, source: ../../04_素材库/音效/, note: 环境音连续底床（P1 入分层混音，填充旁白静音段、吸收时长余量）}
       # 批次完成后构建时间轴：python scripts/build_timeline.py <项目> → 时间轴.yaml（拆镜优先于慢放、慢放限幅≤1.2x、旁白不足由环境音填充）
     gate: G4
 
