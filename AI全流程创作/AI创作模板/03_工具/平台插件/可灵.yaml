@@ -1,0 +1,24 @@
+# 平台插件 · 可灵（快手）
+# 官方 CLI：npm @klingai/cli-cn（中国站）/ @klingai/cli-global；语法已对照官方文档 2026-08 核对
+id: kling
+name: 可灵
+type: 视频生成
+mode: cli
+source: 官方
+install: "npm i -g @klingai/cli-cn"   # 中国站 cli-cn；海外站改 @klingai/cli-global
+login: "kling login"
+check: "kling who_am_i"
+capabilities:
+  text_to_video: 'kling text_to_video "{prompt}" --duration {duration} --poll {poll}'
+  image_to_video: 'kling image_to_video --image {keyframe}{tail} "{prompt}" --duration {duration} --poll {poll}'
+result: "works[].url"
+params: {poll: 300}
+limits: "MCP 与 CLI 二选一；生成命令需 --model（who_am_i 查）或 --omni；--tailImage 支持尾帧"
+official_skill: klingai
+audio_capability:            # 调研确认（2026-09-17）：Kling 3.0 原生音频集成 + 口型自动对上
+  native_audio: true         # Kling 3.0 支持原生音频生成（音画一体直出）
+  ambient: true              # 原生音频含环境音/音效
+  lip_sync: true             # 两条路径：①Kling 3.0 原生音频生成即自动对口型；②独立「对口型」API（音频驱动人脸，后处理）
+  voice_consistency: 较好非确定  # 跨镜头声音一致性较好但非确定 → 旁白仍以统一TTS为一致性骨架
+  audio_models: []           # 支持原生音频的档位以 who_am_i 核对（如 Kling 3.0）；勿凭记忆写死版本号
+  note: "调研确认（2026-09-17）：可灵 Kling 3.0 已发布原生音频集成，15秒4K直出、口型自动对上。两种口型路径：①Kling 3.0 原生音频生成即自动对口型；②独立「对口型」API 属音频驱动人脸的后处理（先识别人脸→再同步自定义音频，需先提供音频或经 TTS 合成，非视频原生出声，裁剪后音频不得短于2秒、结果保存7天）。启用原生音频需在生成命令选对模型档位（--model/--omni，以 who_am_i 核对）；带原生音频的镜头禁止慢放；跨镜头对白一致性仍以统一TTS旁白为骨架，原生音频作增强"

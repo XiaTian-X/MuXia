@@ -1,0 +1,65 @@
+# 分镜 · 模板
+# 复制为 02_执行/{第XX集}/分镜.yaml。S1 阶段由 agent 从剧本拆解生成，S3 阶段据此驱动生成。
+# 每镜头一条：画面/运镜/时长/生成方式/依赖首帧/音频。
+
+shots:
+  - id: 镜头01
+    scene: SC01                     # 对应剧本场景
+    shot_size: 远景                 # 景别：远景/全景/中景/近景/特写
+    camera: 固定                    # 固定/推/拉/摇/移/手持
+    duration_s: 5
+    # ===== 音画对齐契约（P0 新增，全部可选；缺省时走原 crop/slow 逻辑，旧实例不受影响）=====
+    shot_type: narration            # narration旁白驱动 | dialogue对白驱动 | mixed混合
+    target_duration_bucket: 5       # 平台原生时长桶（秒），取自插件 min/max_duration_s（如 5 或 10）
+    narration_char_budget: 24       # 旁白字数上限 = 桶时长 × chars_per_second（声音配置标定，默认约4.8字/秒）
+    beat_markers:                   # 语义节拍（可选）：旁白句子/重音时间点，驱动拆镜切点与运动高潮
+      - {t: 0.0, text: （旁白第一句）, motion: （对应运动，如"缓慢起身"）}
+      - {t: 2.5, text: （旁白第二句）, motion: （如"手扶颈部"）}
+    description_zh: （填写画面描述：构图、主体、光线）
+    description_en: （如：evening living room, silhouette by window, dusk light）
+    lighting: （如：台灯暖光 + 窗外冷蓝夜色，逆光剪影）  # 镜头级光影氛围：gen_prompt 注入提示词；§R C3 光线一致性审查依据
+    generation:                     # ★生成方式（agent 执行依据）
+      method: 图生视频              # 图生视频/文生图/图生图/文生视频
+      character_anchor: （如：资产/角色资产/小健_v1_正面.png）  # ★角色参考图锚定（关键帧/视频生成强制）：人物一致性靠它保证，缺失=check_keyframes FAIL
+      keyframe_source: （如：资产/关键帧/S01_01_v1.png）
+      end_frame_source: null        # ★尾帧（首尾帧模式）：钉住结尾，模型插值中间过程。
+                                    # 多镜头拼接建议：镜头N尾帧 = 镜头N+1首帧（或单独生成尾帧图），接缝更流畅
+      motion_prompt: （如：static shot, subtle breathing movement, dusk light slowly changing）
+      motion_intensity: 低           # 低/中/高：运动幅度匹配旁白情绪（平静→低，激昂→高），gen_prompt 注入提示词
+      lip_sync: false               # 对白镜头置 true：启用原生音频+口型（需插件 audio_capability.lip_sync）
+      video_platform: （如：可灵）
+      max_attempts: 3
+    audio:
+      voice_over: （填写旁白段落引用或 null；受 narration_char_budget 约束）
+      dialogue: （填写对白内容或 null；对白镜头用）
+      dialogue_voice_ref: null      # 对白音色参考ID（双锚定用，保证跨镜头对白声音一致）
+      sfx: （如：室内底噪）           # 环境音/音效（P1 正式入混音，作连续底床填充时长余量）
+      ambient_source: null          # 环境音来源：native(视频原生) | library(音效库) | generated | null
+      music: （如：轻音乐起）
+    review_notes: （如：注意窗外天色方向不变）
+
+  - id: 镜头02
+    scene: SC01
+    shot_size: 中景
+    camera: 固定
+    duration_s: 5
+    description_zh: （填写）
+    description_en: （填写）
+    generation: {method: 图生视频, character_anchor: （如：资产/角色资产/小健_v1_正面.png）, keyframe_source: null, end_frame_source: null, motion_prompt: null, motion_intensity: null, lip_sync: false, video_platform: null, max_attempts: 3}
+    audio: {voice_over: null, dialogue: null, dialogue_voice_ref: null, sfx: null, ambient_source: null, music: null}
+    review_notes: null
+
+# 模板说明：
+# > 新增镜头：复制一个 shot 条目，改 id 与字段。镜头 id 全局连续（镜头01、镜头02…）。
+# > 关键帧/尾帧路径相对 02_执行/{第XX集}/ 目录。
+# > 首尾帧模式（end_frame_source 非空）：平台按首帧+尾帧插值生成中间运动，
+#   拼接多镜头时接缝连贯（A段尾 = B段头），优于单帧自由发挥后硬拼。
+# > 【强制】character_anchor：每个**产关键帧/有人物**的镜头必须声明角色参考图（资产/角色资产/），
+#   关键帧与视频生成须以参考图锚定（image_edit 参考图生图），保证人物跨镜头一致；
+#   缺失该字段 → check_keyframes.py 报 FAIL，禁止进入下一环节。
+# > 【空镜豁免（L1）】method=文生视频 且 keyframe_source 与 character_anchor 均空（纯空镜/无人物）→
+#   不产关键帧、无角色可锚；check_keyframes.py 与 audit_project.py §9.5 对该镜头跳过锚定/关键帧检查（空镜感知同口径）。
+# > 【音画对齐·源头约束】旁白字数受 narration_char_budget 约束（= target_duration_bucket × 语速）：
+#   旁白过长 → 拆镜（每镜一个原生时长视频，在 beat_markers 语义边界切）；过短 → 合并相邻或留自然停顿。
+#   铁律：旁白语速全季锁定（声音配置.yaml rate_lock），绝不为对齐视频时长而逐镜头变速/拉伸音频；
+#   时长余量由环境音底床/停顿/末帧定格吸收（见 build_timeline 决策树与 edit_episode 分层混音）。

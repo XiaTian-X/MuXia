@@ -1,0 +1,33 @@
+# 提示词库 · 场景/镜头
+# agent 在 S3 阶段读取：gen_prompt.py 据此组装镜头提示词。
+# 按题材积累有效词，测试结论回填（复盘回流目标之一）。
+
+# 场景提示词基底（从 01_内容/场景/{场景}.yaml 读取为主，此处存通用结构）
+scene_prompt_template:
+  zh: （场景类型）, （时间/天气）, （光照）, （氛围）, （镜头参数）, 质量词
+  en: （scene type）, （time/weather）, （lighting）, （atmosphere）, （lens params）, quality tags
+
+# 透视匹配表（实拍/图生图时指定镜头参数）
+perspective_map:
+  - {focal_mm: 24, prompt: "shot on 24mm lens, wide angle"}
+  - {focal_mm: 35, prompt: "shot on 35mm lens"}
+  - {focal_mm: 50, prompt: "shot on 50mm lens, standard view"}
+  - {focal_mm: 85, prompt: "shot on 85mm lens, portrait compression"}
+
+# 光照匹配表
+lighting_map:
+  - {real: 自然光白天, prompt: "natural daylight, soft sunlight"}
+  - {real: 黄昏, prompt: "golden hour, warm sunset light"}
+  - {real: 室内灯, prompt: "warm indoor lighting, practical lights"}
+  - {real: 阴天, prompt: "overcast sky, diffused light"}
+
+# 有效关键词积累（测试后回填）
+effective_keywords:
+  mood: [cozy, melancholic, peaceful, tense]
+  time: [early morning, golden hour, dusk, night]
+  weather: [clear sky, overcast, foggy, light rain]
+  camera: [static shot, slow push in, slow pull back, slow pan]
+
+# 测试记录
+test_log:
+  - {date: null, scene_type: null, prompt: null, result: null, note: null}

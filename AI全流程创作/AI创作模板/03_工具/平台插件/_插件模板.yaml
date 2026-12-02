@@ -1,0 +1,45 @@
+# 平台插件 · 模板（新平台参考此文件创建，复制改名后填写）
+# 位置：03_工具/平台插件/{平台}.yaml
+# 作用：平台能力声明（命令/参数/限制/官方skill），generate_asset.py 声明驱动分发，加平台=写一个 yaml 零代码改动
+# 字段说明：
+#   id      唯一标识（小写英文，如 kling/dreamina/dashscope/libtv）
+#   name    平台中文名（与项目 platform.yaml 的 name 对应）
+#   mode    cli（命令行，capabilities 命令模板）/ api（HTTP，endpoint+models+params）
+#   install 安装命令（提示用）
+#   login   授权命令（浏览器 OAuth）
+#   capabilities  命令模板：{prompt}/{duration}/{poll}/{keyframe}/{tail} 占位符会被替换
+#   result  输出 URL 提取规则（简单路径如 works[].url，或正则）
+#   params  默认参数（poll 轮询秒数等）
+#   limits  平台限制说明
+#   official_skill  官方 Agent Skill 名（优先加载）
+#   source  来源标注（对标 VSCode 发布者信誉信号）：官方 / 自建 / 第三方——selfcheck 会统计
+#   audio_capability  原生音频能力声明（P2；generate_asset 据此分发，selfcheck 校验 schema）：
+#     native_audio  生成视频是否可原生带音频（true 时可走视频原生环境音/对白；false 时管线安全回退到「统一TTS旁白 + 分层环境音底床」，始终可用）
+#     ambient       是否生成环境音/音效底床
+#     lip_sync      是否支持对白口型对齐
+#     voice_consistency  跨镜头声音一致性：确定 | 较好非确定 | 弱 | 无（原生音频跨镜头一致性通常为「较好非确定」，故旁白仍以统一TTS为一致性骨架）
+#     audio_models  支持原生音频的模型档位列表（以官方为准；空=不支持/未确认）
+#     note          补充说明（如何启用/限制）；启用原生音频前务必以官方文档 / who_am_i 核对模型档位，勿凭记忆填版本号
+
+id: my_platform
+name: 我的平台
+type: 视频生成
+mode: cli
+source: 官方
+install: "安装命令或说明"
+login: "登录/授权命令"
+check: "自检命令"
+capabilities:
+  text_to_video: '示例命令模板 "{prompt}" --duration {duration} --poll {poll}'
+  image_to_video: '示例命令 --image {keyframe}{tail} "{prompt}" --duration {duration} --poll {poll}'
+result: "works[].url"
+params: {poll: 300}
+limits: "限制说明"
+official_skill: null
+audio_capability:            # 原生音频能力（保守默认：全 false → 管线回退统一TTS+分层环境音，始终可用）
+  native_audio: false        # 视频是否原生带音频（确认支持再置 true）
+  ambient: false             # 是否生成环境音/音效底床
+  lip_sync: false            # 是否支持对白口型对齐
+  voice_consistency: 无       # 确定 | 较好非确定 | 弱 | 无
+  audio_models: []           # 支持原生音频的模型档位（以官方为准）
+  note: "未确认原生音频能力；如需启用请以官方文档核对模型档位后置真"

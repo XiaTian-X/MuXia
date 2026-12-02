@@ -1,0 +1,38 @@
+# 场景卡 · 模板
+# 复制为 {场景名}.yaml（如 公寓客厅.yaml），逐项填写。
+# 本文件是 agent 生成该场景氛围图与镜头提示词的唯一数据源（S1/S3 阶段读取）。
+
+scene:
+  name: （填写场景名）
+  type: 内景                # 内景 / 外景 / 半室外
+  script_scenes: [SC01]    # 对应剧本场景编号（可多个）
+  time_states: [（如：傍晚）, （如：夜晚）]  # 每个时间状态单独生成氛围图
+
+visual:                    # ★场景风格提示词基底：生成氛围图时使用
+  palette: （如：暖黄灯光 + 冷蓝夜色对比，低饱和）
+  lighting: （如：台灯局部光 + 窗外环境光）
+  composition: （如：窗户与沙发构成对角线）
+  era: （如：当代普通出租屋）
+  style_prompt_zh: （如：小公寓客厅，暖色台灯，窗外冷蓝夜色，安静氛围，电影感）
+  style_prompt_en: （如：small apartment living room, warm table lamp, blue night light through window, quiet mood, cinematic）
+
+# 氛围图（场景首次出现的集数生成，存 02_执行/{第XX集}/资产/场景资产/）
+atmosphere_images:
+  - time_state: 傍晚
+    file: （如：02_执行/第01集/资产/场景资产/场景01_客厅_傍晚_v1.png）
+    asset_id: SC001          # 素材资产编号（三位数，区别于剧本场景编号 SC01）
+  - time_state: 夜晚
+    file: （如：02_执行/第01集/资产/场景资产/场景01_客厅_夜晚_v1.png）
+    asset_id: SC002
+
+generation:
+  platforms: [（如：即梦）]
+  resolution: （如：1024x576）
+  aspect: 16:9
+  negative_prompt: （如：messy, cluttered, bright daylight）
+
+# 使用记录（agent 生成镜头时写入，追踪哪些镜头用了本场景）
+used_by:
+  - episode: 第01集
+    shots: [镜头01, 镜头02, 镜头03]
+    notes: （如：SC01 关键帧基底）

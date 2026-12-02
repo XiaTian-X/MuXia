@@ -1,0 +1,149 @@
+# Gate 审查规则 · G0-G6
+# 来源：身体答案实例 05_审查机制（实战验证）+ standards/（机器规则库）。
+# agent 在 run_gate.py 中按 gate 逐条执行：读被审查文件 → 判定 → 写 状态.yaml gates 与 05_审查/记录/。
+
+# 每个检查项：{id, check(检查项), pass(通过标准), fail(返工标准), target(被审查文件/数据源)}
+# 可选字段 require_human: true —— 红线/终局项（水印/品牌/变形/违规/免责/发布合规），run_gate --apply 遇此类项时
+#   拒绝 --reviewer agent 自审通过，必须 --reviewer human 由用户终审（R1-R6 一票否决，见 红线规则.yaml）。
+
+gates:
+  G0:
+    name: 策划规格
+    target:
+      - 01_内容/剧本/{第XX集}.fountain
+      - 02_执行/{第XX集}/任务.yaml
+      - 03_工具/平台/平台.yaml
+    items:
+      - {id: G0-1, check: 平台规格匹配, pass: 画幅/时长/分辨率在平台输出规格内, fail: 超出平台规格}
+      - {id: G0-2, check: 时长目标与截取计划, pass: 短镜头明确截取时长, fail: 无截取计划}
+      - {id: G0-3, check: 品牌禁令词, pass: 提示词含「无品牌logo/无商标/无文字标识」, fail: 缺失 → 历史 R2}
+      - {id: G0-4, check: 风格锚定词, pass: 提示词含风格锚定（写实/对应风格定义）, fail: 缺失}
+      - {id: G0-5, check: 角色/场景基准, pass: 引用角色卡与场景卡；关键帧生成计划声明角色参考图锚定（character_anchor）, fail: 未引用角色/场景卡；或关键帧计划未声明角色参考图锚定}
+      - {id: G0-6, check: 预算与代数, pass: 每镜头 ≤3 代，超支规则明确, fail: 无预算约束}
+
+  G1:
+    name: 一致性资产
+    target:
+      - 02_执行/{第XX集}/资产/角色资产/
+      - 02_执行/{第XX集}/资产/场景资产/
+      - 04_素材库/AI资产/
+    items:
+      - {id: G1-1, check: 角色参考图统一, pass: 五官/体型/肤色/发型在参考图集内一致, fail: 外貌漂移}
+      - {id: G1-2, check: 无品牌logo, pass: 放大检查衣物/鞋/设备无 logo, fail: 出现 → R2, require_human: true}
+      - {id: G1-3, check: 无水印, pass: 四角无平台水印, fail: 有水印 → R1, require_human: true}
+      - {id: G1-4, check: 场景氛围图, pass: 空间/光线/色调符合场景卡, fail: 场景特征漂移}
+      - {id: G1-5, check: 风格一致, pass: 与风格参考.yaml 一致, fail: 风格偏移}
+      - {id: G1-6, check: 命名与登记, pass: 文件名符合命名约定（MANIFEST naming）, fail: 命名违规}
+
+  G2:
+    name: 关键帧
+    target:
+      - 02_执行/{第XX集}/资产/关键帧/
+      - 02_执行/{第XX集}/分镜.yaml
+      - 01_内容/角色/{角色名}.yaml   # 角色卡（按 MANIFEST naming 节，非固定文件名「角色卡.yaml」）
+    items:
+      - {id: G2-1, check: 构图与景别, pass: 与分镜 shot_size/camera 一致，主体位置合理，留白符合视觉引导, fail: 构图明显不符/主体偏移/景别错误}
+      - {id: G2-2, check: 人物五官一致性, pass: 脸型/眼睛/鼻子/嘴巴/眉毛与角色卡及前序镜头一致；且关键帧已锚定角色参考图（generation.character_anchor 指向资产/角色资产/，生成时基于参考图）, fail: 五官漂移/脸崩/五官变形；或未声明 character_anchor（人物一致性无法保证）}
+      - {id: G2-3, check: 人物服装一致性, pass: 服装款式/颜色/纹理与角色卡及前序镜头一致, fail: 服装变色/款式突变/纹理异常}
+      - {id: G2-4, check: 人物发型一致性, pass: 发型/发色/发量与角色卡及前序镜头一致, fail: 发型突变/发色漂移/发际线异常}
+      - {id: G2-5, check: 肢体完整性, pass: 手指数量正确(5根)/四肢完整/关节结构合理/无多余肢体, fail: 手指畸形/多指少指/肢体断裂/关节反折}
+      - {id: G2-6, check: 动作姿态合理性, pass: 人物姿态符合动作描述/重心稳定/肌肉发力合理, fail: 姿态不自然/重心漂浮/反关节/动作与描述不符}
+      - {id: G2-7, check: 场景一致性, pass: 色调/光线/空间/道具与场景卡氛围图及前序镜头一致, fail: 场景漂移/光线突变/道具消失}
+      - {id: G2-8, check: 空间透视合理性, pass: 近大远小/地平线/灭点合理，人物与背景比例正确, fail: 透视错乱/比例失调/人物漂浮}
+      - {id: G2-9, check: 人-物关系合理性, pass: 人物与道具接触合理/支撑关系正确/遮挡关系自然, fail: 穿模/悬空/遮挡错误/道具穿透身体}
+      - {id: G2-10, check: 品牌与水印, pass: 无任何品牌logo、无平台水印、无文字标识, fail: 出现 → R2/R1, require_human: true}
+      - {id: G2-11, check: 风格统一, pass: 与风格参考及前序镜头一致（写实/插画/动画等）, fail: 风格偏移/画质跳变}
+      - {id: G2-12, check: 合理性全项, pass: 见 合理性规则.yaml 全项（人物完整/人-物关系/空间环境）, fail: 见该文件返工标准}
+
+  G3:
+    name: 镜头视频
+    target:
+      - 02_执行/{第XX集}/资产/镜头视频/
+      - 02_执行/{第XX集}/分镜.yaml
+      - 02_执行/{第XX集}/状态.yaml
+      - 02_执行/{第XX集}/资产/关键帧/
+    items:
+      - {id: G3-1, check: 水印, pass: 四角（尤其右下）无第三方品牌水印/角标（平台烧录『AI生成』披露角标属G6-1合规保留，不计违规）, fail: 有品牌水印 → R1, require_human: true}
+      - {id: G3-2, check: 品牌标识, pass: 衣物/设备/鞋上无 logo, fail: 出现 → R2, require_human: true}
+      - {id: G3-3, check: 主体稳定, pass: 无变形/闪烁/跳帧/面部崩坏, fail: "严重变形/跳帧 → 修复：降低运动幅度/缩短片段/重生成", require_human: true}
+      - {id: G3-4, check: 动作连贯性, pass: 动作起始-过程-结束连贯，无突然跳变/瞬移, fail: 动作断裂/人物瞬移/姿态突变}
+      - {id: G3-5, check: 运动轨迹合理性, pass: 人物运动符合物理规律/重心转移自然/惯性合理, fail: 反物理运动/重心漂浮/无惯性突变}
+      - {id: G3-6, check: 运动中肢体完整性, pass: 运动过程中手指/四肢保持完整，无畸形/穿模, fail: 运动中手指畸形/肢体穿模/关节反折}
+      - {id: G3-7, check: 与关键帧一致性, pass: 视频首帧与关键帧一致，人物/场景无漂移, fail: 首帧与关键帧不符/人物变脸/场景突变}
+      - {id: G3-8, check: 运动自然, pass: 运动幅度与提示词一致，运镜平稳, fail: 运镜失控/动作夸张/抖动严重}
+      - {id: G3-9, check: 画幅与规格, pass: 符合 standards/视听标准.yaml（时间线统一 30fps）, fail: 画幅/帧率混杂}
+      - {id: G3-10, check: 时长, pass: 与时间轴目标时长一致（ffmpeg 权威 Duration）, fail: 偏差 >0.5s}
+      - {id: G3-11, check: 同场景衔接, pass: 相邻镜头光线/色调/人物状态连续, fail: 场景间色调跳变/人物状态突变}
+      - {id: G3-12, check: 场景元素一致性, pass: 背景道具/光线/空间在运动中保持一致, fail: 背景闪烁/道具消失/光线跳变}
+      - {id: G3-13, check: 合理性复检, pass: 运动中人物完整/人-物不穿模/空间透视合理, fail: 见 合理性规则.yaml}
+      - {id: G3-14, check: 运动节奏↔旁白节拍, pass: 运动高潮与 beat_markers 语义节拍对应；慢放不超限（slow_factor≤1.2x）；拆镜在节拍边界切；原生音频镜头未慢放（check_av_match.py 实测）, fail: 慢放>1.2x / 原生音频被慢放 / 运动与旁白节拍脱节（check_av_match.py 报 FAIL）}
+    debug_order:  # 瑕疵排查顺序（行业共识：运动幅度→时长→场景复杂度→提示具体度）
+      - 1 运动幅度过大 → 降低运动（缓慢/轻微词）重生成
+      - 2 片段过长 → 缩短至 5s 内或钉尾帧
+      - 3 场景过于复杂 → 精简背景元素
+      - 4 提示词不够具体 → 补运动三成分（主体运动/镜头运动/保持不变）
+      - 停止条件: 降运动后连续 3 次同方式失败 → 超出模型能力，重新构图或换平台，不无限重摇
+
+  G4:
+    name: 音频
+    target:
+      - 02_执行/{第XX集}/资产/音频/
+      - 02_执行/{第XX集}/分镜.yaml
+      - 02_执行/{第XX集}/资产/音频/声音配置.yaml
+      - 04_素材库/音乐/音乐索引.yaml
+      - 04_素材库/音效/音效索引.yaml
+    items:
+      - {id: G4-1, check: 内容准确, pass: 旁白/对白与分镜 audio 字段一致，无错字/漏句/多字, fail: 错字/漏句/多字}
+      - {id: G4-2, check: 音色一致性, pass: 所有镜头旁白音色/声线/年龄感一致（与声音配置.yaml一致）, fail: 音色漂移/声线突变/像换了人}
+      - {id: G4-3, check: 语速一致性, pass: 所有镜头旁白语速一致（与声音配置.yaml rate一致，全季 rate_lock 不变速），无突然加快/减慢；check_audio.py 自动实测镜头间语速(字/秒)相对漂移 ≤15%, fail: 语速突变/节奏不一致；或 check_audio.py 实测镜头间语速漂移 >15%（疑似手动变速/拉伸旁白）报 FAIL}
+      - {id: G4-4, check: 情绪连贯性, pass: 相邻镜头情绪过渡自然，符合分镜情绪提示，无突然跳变, fail: 情绪突变/与场景不符/语气断裂}
+      - {id: G4-5, check: 语气情绪, pass: 符合分镜情绪提示（引导/放松/鼓励等）, fail: 情绪不符/语气生硬}
+      - {id: G4-6, check: 音量一致, pass: 所有镜头旁白音量一致（check_audio.py 实测：镜头间 mean 音量差 ≤10dB 且 mean ≥ -25dB）, fail: 音量突变/削波/超区间；或镜头间 mean 差 >10dB / 单镜头 mean < -25dB（check_audio.py 报 FAIL）}
+      - {id: G4-7, check: 静默间隔合理, pass: 镜头间静默间隔自然（0.2-0.5秒），无突兀停顿或无缝拼接, fail: 间隔异常/停顿过长/拼接突兀}
+      - {id: G4-8, check: 无杂音/呼吸声异常, pass: 无背景噪音/电流声/异常呼吸声/口水声, fail: 有明显杂音/呼吸声异常}
+      - {id: G4-9, check: 音乐资产, pass: 来源合法/已登记/响度低于旁白 10-15dB, fail: 未登记或抢旁白}
+      - {id: G4-10, check: 音效资产, pass: 来源合法/已登记/峰值不超过旁白, fail: 未登记或抢旁白}
+      - {id: G4-11, check: 环境音底床, pass: 环境音底床技术合格（可解析/时长可循环/非全静音/无削波，check_audio.py 校验），混音时电平 -18~-24dB 填充时长余量不抢旁白, fail: 环境音损坏/全静音/削波，或电平过高抢旁白}
+
+  G5:
+    name: 剪辑成片
+    target:
+      - 02_执行/{第XX集}/成片/成片记录.yaml
+      - 02_执行/{第XX集}/成片/*.mp4
+    items:
+      - {id: G5-1, check: 时长与结构, pass: 与分镜总时长一致（ffmpeg 权威 Duration）, fail: 场景边界错}
+      - {id: G5-2, check: 无黑帧/跳帧, pass: 全片播放抽查, fail: 有黑帧}
+      - {id: G5-3, check: 音画对齐, pass: 旁白与场景边界对齐；check_av_match.py 实测每镜头视频时长与时间轴目标偏差 ≤0.5s、旁白未拉伸（时长差由视频/环境音吸收）、慢放≤1.2x、原生音频未慢放、时间轴自洽, fail: 错位；或 check_av_match.py 报 FAIL（时长偏差/慢放超限/原生音频被慢放/时间轴不自洽）}
+      - {id: G5-4, check: 无平台水印, pass: 全片四角抽查无第三方品牌水印/角标（『AI生成』披露角标合规保留，不计违规）, fail: 有品牌水印 → R1, require_human: true}
+      - {id: G5-5, check: 转场/节奏, pass: 按分镜衔接说明, fail: 节奏失控}
+      - {id: G5-6, check: 调色落地, pass: 与剪辑方案一致, fail: 未落实}
+      - {id: G5-7, check: 中文字幕, pass: 字体/位置规范/与旁白逐字一致, fail: 字幕错误}
+      - {id: G5-8, check: 混音比例, pass: BGM/音效不抢旁白, fail: 抢旁白}
+      - {id: G5-9, check: 技术规格, pass: 编码/码率/moov 完整（standards/视听标准.yaml）, fail: 规格不符}
+      - {id: G5-10, check: 分层混音电平, pass: 分层电平合规（旁白0dB/环境音-18~-24dB/BGM-20dB），旁白侧链ducking生效保证旁白清晰，成片音画同步容差 ≤1.0s, fail: 分层电平失衡抢旁白 / ducking失效 / 音画不同步 >1.0s}
+
+  G6:
+    name: 发布合规
+    target:
+      - 02_执行/{第XX集}/成片/成片记录.yaml
+      - 03_工具/平台/平台.yaml
+    items:
+      - {id: G6-1, check: AI生成声明, pass: 片尾/简介标注「画面由AI生成」, fail: 未标注, require_human: true}
+      - {id: G6-2, check: 健康免责, pass: 健康类注明「不构成医疗建议」, fail: 缺失, require_human: true}
+      - {id: G6-3, check: 运动安全提示, pass: 运动类注明「量力而行」, fail: 缺失, require_human: true}
+      - {id: G6-4, check: 数据说明, pass: 注明「数据为叙事示例」, fail: 缺失, require_human: true}
+      - {id: G6-5, check: 品牌/版权, pass: 无第三方品牌（R2）、参考来源已列, fail: 有品牌, require_human: true}
+      - {id: G6-6, check: 平台商用授权, pass: 平台 license 允许商用, fail: 未核对, require_human: true}
+      - {id: G6-7, check: 未成年人保护, pass: 无不当内容, fail: 有, require_human: true}
+      - {id: G6-8, check: 封面图, pass: AI生成已注明/无品牌/风格一致, fail: 违规, require_human: true}
+      - {id: G6-9, check: 标题/标签, pass: 无夸大承诺/标签覆盖话题, fail: 夸大, require_human: true}
+
+# 审查节奏（run_gate.py 调用时机；批次序为先音频后视频，与 任务.yaml/MANIFEST 一致）
+rhythm:
+  策划: {gate: G0, timing: S2 分镜/任务定稿后、开始生成前（MANIFEST S2 verify）}
+  批次一_一致性资产: {gate: G1, timing: 每资产完成后即时}
+  批次二_关键帧: {gate: G2, timing: 按场景成组审查}
+  批次三_旁白音频: {gate: G4, timing: 每段完成后（check_audio.py 即时质检 + 镜头间一致性）}
+  批次四_镜头视频: {gate: G3, timing: 每镜头即时自审 + 场景组交叉他审}
+  剪辑: {gate: G5, timing: 每版成片导出后}
+  发布: {gate: G6, timing: 发布前一次性总检}

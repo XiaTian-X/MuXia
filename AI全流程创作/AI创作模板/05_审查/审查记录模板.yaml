@@ -1,0 +1,59 @@
+# 审查记录 · 模板（结构样例，勿直接复制到记录目录）
+# 05_审查/记录/ 下两类文件均由 run_gate.py 维护，本文件示范其结构：
+#   1. 判定表 {第XX集}_G{n}.yaml —— run_gate --gate G{n} 生成（items 的 result/note 待填），--apply 校验后写回状态
+#      强制字段：reviewer（agent|human）、review_completed、review_time、review_note（审查综述）、逐项 note（判定依据）
+#   2. 总记录 {第XX集}_gate.yaml —— run_gate --apply 自动追加 records 段；issues 段由 agent/人工补记
+# 记录号格式：gate 判定 {gate}-MMDD（脚本自动，如 G3-0915）；问题记录 R-###（素材）/E-###（成片）/C-###（一致性），不跨类型复用。
+# 使用前删除各段示例条目。
+
+episode: 第XX集
+
+# —— gate 判定记录（run_gate.py --apply 自动追加；字段与脚本产物一致，结构勿手改）——
+records:
+  - rec: G3-0915            # 示例条目，使用时删除
+    date: 2026-09-15
+    gate: G3
+    asset: null             # 整批审查为 null；单资产审查填相对路径（如 资产/镜头视频/S01_01_02_OK.mp4）
+    verdict: 通过           # 通过/返工
+    fail_items: []          # 未通过检查项 id 列表
+    notes: []               # 各检查项判定依据（--apply 强制非空，实事求是）
+
+# —— 问题记录（人工/agent 补记：每条 = 一个可追溯问题）——
+issues:
+  - rec: R-001              # 示例条目，使用时删除
+    date: （YYYY-MM-DD）
+    gate: （G1-G4）
+    asset: （如：资产/镜头视频/S01_01_02_OK.mp4）
+    issue: （问题描述与命中条款，如：右下角水印 → R1）
+    redline: true
+    severity: 红线            # 红线/高/中/低
+    action: （具体处理方式，如：返工 + 提示词补禁令词）
+    handler: （生成人/审查人/主理人）
+    status: 已修复             # 已修复/待处理/作废
+
+  - rec: E-001              # 示例条目，使用时删除
+    date: （YYYY-MM-DD）
+    gate: G5/G6
+    version: v1
+    issue: （问题与命中条款）
+    severity: 高
+    action: （具体动作）
+    status: 已修复
+
+  - rec: C-001              # 示例条目，使用时删除
+    date: （YYYY-MM-DD）
+    gate: G1-G3
+    compare: （对比对象，如 SC01 关键帧组）
+    baseline: （对比基准，如 场景卡氛围图）
+    result: 通过              # 通过/不通过/有条件通过
+    exception: （异常说明与回流动作）
+
+# 定级说明：
+# > 红线：水印/品牌/违规/免责缺失/严重缺陷 → 立即返工，禁止带病入库
+# > 高：影响成片质量或发布合规 → 本批次内处理
+# > 中：可后期修复或可暂缓 → 下一版本处理
+# > 低：轻微瑕疵不影响观感 → 记录即可
+
+# 回流（每集结束后 agent 执行）：
+# > issues 中「待处理」项汇总进 复盘.yaml problems
+# > 已解决的红线问题 → 更新 03_工具/提示词库/ 或本目录规则

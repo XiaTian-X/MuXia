@@ -1,0 +1,96 @@
+# 平台索引 · 模板
+# 复制为 平台.yaml 并填写。agent 在 S3/S5 阶段读取：选平台、核对规格、记成本、查授权。
+
+platforms:
+  # ===== agent 自带生成（推荐主路径）：本平台内置工具，无需外部 CLI/API；外部插件为可选补充 =====
+  - id: P00
+    name: 本平台内置
+    type: 视频/图像/音频生成
+    capabilities: [文生图, 图生图, 图像编辑, 文生视频, 图生视频, 首尾帧, 语音合成, 音乐生成]
+    pricing: 内置积分
+    output: {max_duration_s: 15, min_duration_s: 4, aspects: [16:9, 9:16, 1:1], format: MP4}
+    access: 本平台内置          # agent 自带工具生成：generate_asset 出「生成工单」→ agent 调内置工具 → 按权威命名落盘
+    api_ref: agent 内置 图像生成/视频生成/语音合成/音乐生成 工具
+    # 原生音频能力声明（与 平台插件/*.yaml 的 audio_capability 同 schema；缺省/置假=不支持→走「统一TTS旁白+分层环境音」回退，始终可用）
+    audio_capability:
+      native_audio: false       # 内置视频生成是否原生带音频（如 generate_audio）；以实际 agent/模型输出为准，确认后置真
+      ambient: false
+      lip_sync: false
+      voice_consistency: 无      # 确定 | 较好非确定 | 弱 | 无
+      audio_models: []          # 以运行时实际内置模型为准（如 seedance-2.0 / happy-horse-1.0），勿写死版本号
+      note: "agent 自带生成路径；原生音频能力随 agent/模型而异，启用前以实际工具输出核对后置真。未声明/置假时管线走「统一TTS旁白+分层环境音」回退"
+    # 内置工具映射（供 generate_asset 生成工单引用，让交接确定化、可复核）
+    builtin_tools:
+      image: {tool: 图像生成, modes: [generate, edit]}
+      image_to_video: {tool: 视频生成, modes: [image_to_video, first_last_frame_to_video], generate_audio: true}
+      text_to_video: {tool: 视频生成, modes: [text_to_video]}
+      text_to_audio: {tool: 语音合成 或 scripts/tts.py(EdgeTTS), note: 旁白一致性骨架，rate_lock 全季锁定}
+      music: {tool: 音乐生成}
+    license: null
+    account: null
+    status: 使用中
+    notes: 推荐主路径；外部平台插件（即梦/可灵/通义万相/MiniMax/LibTV）为可选补充
+
+  - id: P01
+    name: 可灵
+    type: 视频生成
+    capabilities: [图生视频, 文生视频, 首尾帧, 运镜控制]
+    pricing: 积分/订阅
+    output: {max_duration_s: 5, aspects: [16:9, 9:16, 1:1]}
+    access: （填写：连接器/MCP/CLI/API/手动 选一）  # 接入方式（见 SKILL.md「平台接入」节；CLI 如 kling/dreamina）。注：agent 自带生成见 P00「本平台内置」，此处填本项目实际选用方式
+    api_ref: 可灵连接器(kling-ai) 或 开放平台API文档
+    license: null          # 核对后填写：可商用/需署名/限制
+    account: null          # 账号名，密码不写入
+    status: 使用中
+    notes: null            # 如：视频时长与画幅限制；运动幅度不宜过大
+
+  - id: P02
+    name: 即梦
+    type: 图像生成
+    capabilities: [文生图, 图生图, 参考图, 局部重绘]
+    pricing: 积分/订阅
+    output: {aspects: [16:9, 9:16, 1:1]}
+    access: （填写：连接器/API/手动 选一）
+    api_ref: 即梦连接器 或 开放平台API文档
+    license: null          # 核对后填写
+    account: null          # 账号名
+    status: 使用中
+    notes: null            # 如：写实图像见长；参考图权重需测试
+
+  - id: P03
+    name: 剪映文本朗读
+    type: TTS配音
+    capabilities: [旁白, 对白, 多音色]
+    pricing: 免费
+    output: {format: WAV, sample_rate: 48000}
+    access: （填写：手动/API 选一）
+    api_ref: 剪映文本朗读（手动导出 或 剪映开放能力）
+    license: null          # 核对音色商用条款
+    account: null
+    status: 使用中
+    notes: null            # 如：音色全季固定不换
+
+  - id: P04
+    name: 本地ComfyUI
+    type: 工作流
+    capabilities: [精确控制, 批量, LoRA, ControlNet]
+    pricing: 自有显卡
+    output: {format: PNG}
+    access: 本地直接运行
+    api_ref: null
+    license: 取决于所用模型
+    account: 本地
+    status: 备用
+    notes: null            # 如：工作流 JSON 存 03_工具/模型/
+
+cost_stats:                  # 按月/平台统计，agent 每次生成后追加
+  - {month: null, platform: null, gen_count: 0, credits_used: 0, cost_cny: null, note: null}
+
+recharge_log:                # 充值记录
+  - {date: null, platform: null, amount_cny: null, credits: null, channel: null, note: null}
+
+# 平台选用建议（沉淀经验）
+selection_advice:
+  - {need: 生成运动镜头视频, recommend: P01, reason: 运动自然}
+  - {need: 生成写实图像/角色立绘, recommend: P02, reason: 图像质感好}
+  - {need: 精确控制批量生成, recommend: P04, reason: 工作流可复用}

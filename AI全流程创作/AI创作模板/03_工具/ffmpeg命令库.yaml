@@ -1,0 +1,68 @@
+# FFmpeg 命令库 · 视频制作工具链
+# agent 在 S3 校验 / S4 成片 / G3/G5 审查时使用。路径以实际项目为准。
+# 借鉴自：ComfyUI 影视工业化教程 / ai-video-generation 开源管线 / 社区 FFmpeg 最佳实践。
+# 通用约定：所有 ffmpeg/ffprobe 调用一律加 -nostdin（防 Windows 句柄竞争挂死）；
+#           严禁输入与输出为同一文件（自读自写会报错或毁片），中间产物走 成片/_work/；
+#           命令为 bash 语法，PowerShell 下 grep 换 Select-String、head/tail 换 Select-Object。
+
+# ============ 一、素材校验（G3/G5 用） ============
+verify:
+  时长: ffmpeg -nostdin -i <file> 2>&1 | grep Duration
+  分辨率帧率: ffmpeg -nostdin -i <file> 2>&1 | grep Stream.*Video
+  音轨: ffmpeg -nostdin -i <file> 2>&1 | grep Stream.*Audio
+  moov完整性: ffmpeg -nostdin -v error -i <file> -f null - 2>&1 | head
+  # 输出空 = 文件完整可解码；有报错 = 文件损坏需重导出
+  # 自动初审等价脚本：quality_check.py <项目> --episode 第01集（素材）；成片用 edit_episode/pre_deliver 链内置校验
+
+# ============ 二、音频校验（G4/G5 用） ============
+audio_check:
+  电平: ffmpeg -nostdin -i <音频>.wav -af volumedetect -f null - 2>&1 | grep -E "mean_volume|max_volume"
+  # G4 入库标准：mean ≥ -25dB 且镜头间差 ≤10dB（check_audio.py 自动）；峰值 -12~-6dB、削波即 FAIL（视听标准.yaml 音频入库节；人读对照版 视听技术标准.md §3.3）
+  响度: ffmpeg -nostdin -i <成片>.mp4 -af loudnorm=print_format=json -f null - 2>&1 | tail -n 12
+  # G5 整体目标响度 -16~-14 LUFS（视听标准.yaml 响度/码率节；人读对照版 视听技术标准.md §4.2）；不达标用 loudnorm 二遍归一
+
+# ============ 三、镜头拼接（S4 核心；推荐直接用 edit_episode.py，按 时间轴.yaml 自动执行） ============
+concat:
+  # 无损拼接（同编码/同规格素材，推荐）：
+  # 1) 生成列表 filelist.txt（UTF-8 无 BOM，路径用正斜杠——反斜杠是 concat 转义符；generate_filelist.py 自动生成）：
+  #    file '<项目>/02_执行/第01集/资产/镜头视频/S01_01_01_OK.mp4'
+  #    file '<项目>/02_执行/第01集/资产/镜头视频/S01_02_01_OK.mp4'
+  #    （命名权威 S{场景}_{镜头}_{采用代}_OK.mp4，见 MANIFEST naming）
+  # 2) 拼接（输出为中间产物，落 成片/_work/，后续混音/字幕再落成片名）：
+  #    ffmpeg -nostdin -f concat -safe 0 -i filelist.txt -c copy 成片/_work/video_concat.mp4
+  # 若素材规格不一致（分辨率/帧率/编码不同），改用重编码拼接（慢但稳）：
+  #    ffmpeg -nostdin -f concat -safe 0 -i filelist.txt -vf scale=1920:1080,fps=30 -c:v libx264 -crf 18 -maxrate 20M -bufsize 40M -c:a aac -b:a 320k 成片/_work/video_concat.mp4
+
+# ============ 四、音画合成（S4 混音） ============
+audio_mix:
+  # 旁白按镜头落盘（tts.py 产物 旁白_镜头XX.wav），多段先拼接（crossfade/loudnorm 见 edit_episode.py）：
+  #    ffmpeg -nostdin -i 成片/_work/video_concat.mp4 -i 成片/_work/voice_concat.wav -c:v copy -c:a aac -map 0:v:0 -map 1:a:0 成片/_work/muxed.mp4
+  # 旁白 + BGM 混音（BGM 压低不抢旁白；视听标准：BGM 低于旁白 10-15dB）：
+  #    ffmpeg -nostdin -i 成片/_work/video_concat.mp4 -i 成片/_work/voice_concat.wav -i bgm.mp3 -filter_complex "[1:a]volume=1.0[voice];[2:a]volume=0.15[bgm];[voice][bgm]amix=inputs=2:duration=first:dropout_transition=3:normalize=0[a]" -map 0:v:0 -map "[a]" -c:v copy -c:a aac 成片/_work/muxed.mp4
+  #    （amix 必须加 normalize=0，否则旁白被自动衰减约 6dB，混音比例失真）
+
+# ============ 五、字幕（S4 烧录；本步为最后环节，输出落正式成片名） ============
+subtitle:
+  # SRT 烧录进画面（白字黑描边样式）：
+  #    ffmpeg -nostdin -i 成片/_work/muxed.mp4 -vf "subtitles=字幕.srt:force_style='FontName=Noto Sans CJK SC,FontSize=20,PrimaryColour=&HFFFFFF,OutlineColour=&H000000,Outline=1'" -c:a copy <集>/成片/第XX集_v1.mp4
+  # 规范：字号 ≥ 画面高度 1/20（1080p≈54px；FontSize 以字幕脚本分辨率为基准，默认基准下 20-22 渲染后达标，导出后目检确认）；白字黑描边；每行 ≤15 字
+
+# ============ 六、导出规格（S4/G5 检查） ============
+export:
+  # 1080p30 主版本（视听标准：H.264, 10-20Mbps, AAC 320k 48kHz）：
+  #    ffmpeg -nostdin -i <input> -c:v libx264 -crf 18 -maxrate 20M -bufsize 40M -preset slow -r 30 -c:a aac -b:a 320k -ar 48000 <集>_v1.mp4
+  #    （-maxrate/-bufsize 封顶 20Mbps；导出后实测码率低于 10Mbps 且平台要求下限时，改 -b:v 15M 定码率重导）
+  # 竖屏裁剪版（9:16，主体居中，来自横屏主版本；属新成片，须重走 G5/G6）：
+  #    ffmpeg -nostdin -i <input> -vf "crop=ih*9/16:ih,scale=1080:1920" -c:v libx264 -crf 18 -maxrate 20M -bufsize 40M <集>_v1_竖屏.mp4
+  # 预览版（720p 低码率，自查/征求意见用）：
+  #    ffmpeg -nostdin -i <input> -vf scale=1280:720 -c:v libx264 -crf 28 <集>_v1_预览.mp4
+
+# ============ 七、封面（S5 发布） ============
+cover:
+  # 取关键帧做封面（按时间点）：
+  #    ffmpeg -nostdin -i <video>.mp4 -ss 00:00:01 -vframes 1 -q:v 2 封面.jpg
+
+# 说明：
+# > 文件名命名见 MANIFEST naming；导出矩阵见 standards/视听标准.yaml。
+# > concat 拼接前提：各镜头素材规格一致（分辨率/帧率/编码）——由 G3 先行把关；不一致时用重编码拼接并统一 fps=30。
+# > 本命令库是 S4 的执行参考，agent 按项目实际路径替换 <file>/<集>；脚本从模板目录运行，ffmpeg 在项目根（或写全路径）运行。

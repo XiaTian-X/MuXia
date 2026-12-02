@@ -1,0 +1,138 @@
+﻿# ============================================
+# 视频制作模板（实拍版） .gitignore
+# 文本文件（.md / .fountain / .json）纳入版本控制
+# 媒体大文件不纳入 Git，用外部硬盘+云盘双备份
+# ============================================
+
+# ----- 视频文件 -----
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.wmv
+*.flv
+*.webm
+*.m4v
+
+# ----- 音频文件 -----
+*.wav
+*.mp3
+*.aac
+*.flac
+*.ogg
+*.m4a
+*.wma
+
+# ----- 图片文件（AI生成素材、实拍照片、参考图）-----
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tiff
+*.tif
+*.webp
+*.svg
+*.ico
+*.raw
+*.cr2
+*.nef
+*.arw
+
+# ----- 剪辑工程文件 -----
+# 注意：gitignore 仅整行以 # 开头才是注释；行内 # 会被当作模式的一部分，故注释独占一行
+# DaVinci Resolve
+*.drp
+# DaVinci Resolve 加密工程
+*.drp.eg
+# Adobe Premiere Pro
+*.prproj
+# Adobe After Effects
+*.aep
+# Sony Vegas
+*.veg
+# 剪映专业版
+*.jpegproj
+
+# 本地教学示例和内部维护记录
+/示例/
+/优化说明.md
+
+# ----- 系统文件 -----
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ----- Syncthing 同步文件（《备份与归档规范》§工具登记 提及）-----
+.stfolder
+.stfolder/
+.syncthing.*
+*.syncthing
+.stversions/
+*.sync-conflict-*
+
+# ----- 临时文件 -----
+*.tmp
+*.temp
+*.bak
+*.backup
+*~
+*.swp
+*.swo
+.#*
+
+# ----- 编辑器/IDE -----
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+
+# ----- Obsidian 缓存（可选，若不希望跟踪工作区状态）-----
+# .obsidian/workspace.json
+# .obsidian/workspace-mobile.json
+
+# ----- 压缩包（备份文件）-----
+*.zip
+*.rar
+*.7z
+*.tar
+*.gz
+
+# ----- 独立复制模板后也应留在本地的私人资料与凭据 -----
+private/
+私密/
+.env
+.env.*
+*.env
+.envrc
+.ssh/
+.aws/
+.netrc
+.git-credentials
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.keystore
+id_rsa
+id_ed25519
+credentials
+credentials.*
+client_secret*.json
+service-account*.json
+token.json
+secrets/
+secrets.*
+*.secrets.*
+
+# ----- 注意事项 -----
+# 本文件忽略所有媒体文件，仅跟踪文本模板。
+# 实际项目中的视频/音频/图片素材请按《备份与归档规范》
+# 执行外部硬盘+云盘双备份，不依赖 Git 管理大文件。
+# 如需跟踪特定小尺寸参考图，可在本文件末尾用 ! 语法取消忽略，例如：
+# !04_素材库/01_参考图/精选参考图.png

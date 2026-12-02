@@ -1,0 +1,53 @@
+# 成片记录 · 模板
+# 复制为 02_执行/{第XX集}/成片/成片记录.yaml。S4 导出成片后填写，S5 发布时更新 publish_plan。
+# 【强制】技术字段（duration_s/size_mb/resolution/fps/视频编码）必须填写实测值：
+# 交付前 pre_deliver_check 会与 ffprobe 实测比对，声明与实测不符（如虚报 fps）将阻断交付。
+
+episode: 第XX集
+latest_version: v1
+
+versions:
+  - version: v1
+    file: 成片/第XX集_v1.mp4      # 相对集目录（成片实际落 02_执行/{集}/成片/）
+    export_time: null            # YYYY-MM-DD，导出后填写
+    duration_s: 0                # 【强制】ffprobe 实测值（pre_deliver_check 比对，虚报阻断交付）
+    size_mb: 0                   # 实测
+    resolution: null             # 实测，如 1920x1080
+    fps: 0                       # 实测；禁止手填虚报
+    bitrate_kbps: 0              # 实测（视听标准 1080p30：10-20Mbps）
+    video_codec: h264
+    audio_codec: aac
+    edit_notes: null             # 剪辑方案（结构/混音/字幕/调色）
+    crossfade_s: 0.1
+    normalize: true
+    quality_check: pending       # pending/pass/fail
+    gate_g5: pending             # pending/pass
+    issues: []
+
+publish_plan:
+  platforms: [（如：抖音, B站）]
+  title: （发布标题）
+  description: （发布简介）
+  tags: []
+  cover_image: null              # 封面图路径（G6-8：AI生成已注明/无品牌/风格一致）
+  ai_disclaimer: false           # G6-1 片尾/简介标注「画面由AI生成」
+  health_disclaimer: false       # G6-2 健康类「不构成医疗建议」
+  safety_notice: false           # G6-3 运动类「量力而行」
+  data_disclaimer: false         # G6-4 数据为叙事示例
+  brand_clean: false             # G6-5 无第三方品牌
+  license_commercial_checked: false  # G6-6 平台商用授权已核对
+  cover_plan: null               # G6-8 封面图计划（AI生成已注明/无品牌/风格一致）
+  gate_g6: pending               # pending/pass
+
+post_data:
+  published: false
+  publish_time: null
+  platforms_published: []
+  url: null
+  platform_results: []           # 各平台发布结果
+  views: 0
+  likes: 0
+  comments: 0
+  shares: 0
+  favorites: 0
+  # 发布后问题与下集改进点统一记入 复盘.yaml（problems/improvements），此处不双写

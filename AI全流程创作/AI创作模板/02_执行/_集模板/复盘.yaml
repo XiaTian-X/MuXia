@@ -1,0 +1,30 @@
+# 复盘 · 模板
+# 复制为 02_执行/{第XX集}/复盘.yaml。S5 阶段发布后一周内填写。
+# 复盘是「问题回流」闭环的关键：结论回填 03_工具/提示词库 与 05_审查/ 规则。
+
+time_spent:
+  script: {planned: null, actual: null, diff_reason: null}
+  generation: {planned: null, actual: null, diff_reason: null}
+  review: {planned: null, actual: null, diff_reason: null}
+  edit: {planned: null, actual: null, diff_reason: null}
+  publish: {planned: null, actual: null, diff_reason: null}
+
+problems:
+  - {gate: null, issue: null, severity: null, solution: null, resolved: false}
+  # 示例：{gate: G2, issue: 关键帧多指 → R-A2, severity: 红线, solution: 提示词加手指描述重生成, resolved: true}
+
+# 可复用经验（填写具体结论；示例见注释，agent 不得将注释当作数据）
+reusable: []
+  # 示例：场景提示词加「自然光、侧光」效果明显更好
+
+improvements: []
+  # 示例：生成前先跑 G0 核对平台规格
+
+cost:
+  planned: null
+  actual: null
+  note: null
+
+# 回流动作（agent 执行）：
+# > problems 中已解决的问题 → 更新 03_工具/提示词库/ 或 05_审查/ 规则
+# > reusable/improvements → 写入 01_内容/剧集总览/剧集总览.yaml 的下一集备注

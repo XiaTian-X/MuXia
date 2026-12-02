@@ -1,0 +1,78 @@
+# 提示词库 · 平台指南
+# 各平台提示词写法与差异。agent 在 S3 阶段按目标平台调整提示词结构。
+
+general:
+  - 先主体、后场景、再镜头语言与风格
+  - 运动描述要具体（方向/幅度/速度）
+  - 风格基底词全平台统一（风格参考.yaml）
+  - 品牌禁令词必含（角色提示词.yaml）
+
+# 视频提示词公式（行业共识，gen_prompt.py 按此组装）：
+# [角色锁定块] + [镜头画面 desc] + [运动描述 motion] + [景别] + [单一运镜] + [场景风格] + [一致性约束] + [质量词]
+video_prompt_formula:
+  角色锁定块: "角色卡 appearance.en 逐字复用（character lock），跨镜头不重写角色描述"
+  为运动写提示: "视频提示词写「随时间发生什么」：主体运动 + 镜头运动 + 保持不变的部分"
+  单镜头单运动: "一个镜头只做 1-2 个有意图的运动（人动/镜头动二选一为主），其余元素保持静态"
+  保持约束: "显式声明 keep identity/wardrobe/face consistent"
+  节奏词优先: "缓慢地/渐渐地/轻轻地 比「电影感」等形容词更可测量；运动幅度小=更稳"
+  提示词宜短: "视频提示词 20 词左右优于长句；预算花在三个运动成分上"
+
+# 镜头语言词汇表（分镜 camera 字段 → 英文运镜词）
+camera_vocabulary:
+  固定: "fixed shot (locked-off camera)"
+  推: "slow push-in"
+  拉: "slow pull-back"
+  摇: "panning shot"
+  移: "tracking shot (lateral move)"
+  跟: "follow shot"
+  环绕: "orbit shot (slow circular movement)"
+  升: "crane up"
+  降: "crane down"
+  俯拍: "high-angle shot"
+  仰拍: "low-angle shot"
+
+# 节奏词表（运动幅度控制）
+tempo_words:
+  缓慢: "slowly, gently, gradually"
+  轻微: "subtle, slight, barely"
+  自然: "natural movement, no sudden gestures"
+  运动预算规则: "人物镜头优先小幅运动；单镜头仅一个核心运镜（5s 镜头不堆叠多运镜）"
+
+platforms:
+  - platform: 可灵
+    type: 视频生成
+    structure: 主体 + 运动 + 场景 + 镜头语言 + 风格/光照 + 质量词
+    notes:
+      - 图生视频提示词描述「要发生的运动」，画面内容以首帧为准
+      - 运动幅度大时主体易变形：人物镜头优先小幅运动
+      - 运镜提示与分镜保持一致
+      - 角色一致性：用首帧图 + 角色参考（形象固定开关）锁定外貌
+      - 首尾帧模式：上传首帧+尾帧，模型插值中间运动——多镜头拼接时接缝更流畅（A段尾=B段头）；分镜 end_frame_source 非空时启用
+      - CLI 提示词技巧：运动与镜头语言放提示词开头（「广角镜头，缓慢推近」「跟拍镜头，低角度」），模型按指令运镜
+
+  - platform: 即梦
+    type: 图像生成
+    structure: 主体 + 细节 + 场景 + 光照 + 构图 + 风格 + 质量词
+    notes:
+      - 中英文效果可能有差异，固定一种不混用
+      - 参考图权重过高丢构图、过低失一致性（建议 50%-70%）
+      - 角色一致性：参考图 + 人物一致性优化选项
+
+  - platform: 剪映文本朗读
+    type: TTS配音
+    structure: 纯文本（停顿用标点控制）
+    notes:
+      - 旁白/对白音色分开固定，全季不换
+      - 发音错误段改写后重生成
+      - 输出转 WAV 48kHz
+
+  - platform: 本地ComfyUI
+    type: 工作流
+    structure: 正/负提示词节点 + 参数
+    notes:
+      - 关键参数（Steps/CFG/Sampler/seed）记入生成记录
+      - 模型许可证记入 03_工具/模型/模型.yaml
+      - 一致性：固定 seed + 角色 LoRA / IPAdapter
+
+# 有效写法积累（实测后回填）
+effective_practices: []

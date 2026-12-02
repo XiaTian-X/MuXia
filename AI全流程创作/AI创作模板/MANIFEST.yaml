@@ -1,0 +1,316 @@
+# AI 创作模板 · 模板契约（MANIFEST）
+# 本文件是 agent 使用本模板的唯一入口：定义文件地图、阶段流程、依赖与验证条件。
+# 数据格式：YAML（agent 可解析）。所有路径相对于本文件所在目录（AI创作模板/）。
+
+schema_version: 1.2   # 1.1→1.2 向后兼容增量：流程门禁加固（A1 红线项 require_human 强制用户终审 / A2 确认记录.yaml 用户确认留痕 / A3 集状态↔证据一致性防跳级 / A4 平台接入 S0 硬校验）；均为可选字段或缺文件放行，旧实例不受影响。1.0→1.1：音画对齐契约（分镜源头字段/build_timeline 决策树/语速一致性守卫/分层混音/check_av_match/平台 audio_capability）
+
+template:
+  name: AI创作模板
+  purpose: 面向 AI agent 的系列短视频全流程创作模板（AI 为主，agent 驱动）
+  design_principles:
+    - YAML 为数据格式（配置/状态/任务）
+    - 单一状态文件驱动全程（每集一个 状态.yaml）
+    - 文件系统即事实（资产落盘路径 = 存在依据，不建登记表）
+    - 无 README（本 MANIFEST 替代全部导航）
+    - 流程脚本化（scripts/ 可调用）
+    - 审查机器化（05_审查/ 规则 + gate 脚本）
+
+# 路径基准约定（agent 读写文件时统一）
+path_conventions:
+  内容层与素材库: 路径相对项目根，如 02_执行/第01集/资产/角色资产/角色A_v1_正面.png
+  集内文件: 02_执行/{集}/ 下的 分镜/任务/状态 引用本集资产用相对集目录路径，如 资产/关键帧/S01_01_v1.png
+  集内文件引用外部: 需回退到项目根，如 ../01_内容/角色/角色A.yaml（相对集目录）
+  scripts: 脚本参数中的项目路径为项目根绝对/相对路径，内部解析后统一
+
+# ============================================================
+# 一、文件地图（template_map）
+# ============================================================
+# 每个阶段：读哪些文件 → 做什么 → 写哪些文件 → 验证条件
+
+stages:
+  - id: S0
+    name: 初始化项目
+    human: 创作需求引导（S0.5）→ 平台接入 → 初始化项目（见 SKILL.md S0.5 + 平台接入节）
+    read:
+      - MANIFEST.yaml
+    act:
+      - S0.5 创作需求引导：分批提问收集项目级定位（题材/平台/画幅/时长/集数/预算）+ 内容级主题（主题/角色/场景/叙事方式），信息不足绝不臆造
+      - 平台接入（S0 前置必做，决定生成能力）：按五种方式接入（本平台内置 / 连接器·MCP / 官方CLI / API Key / 手动），在 03_工具/平台/平台.yaml 登记 access + api_ref
+      - 运行 scripts/init_project.py 生成纯数据工作区（目录骨架 + 剧集总览 + 确认记录骨架）
+      - 用确认的创作需求填写 01_内容/剧集总览/剧集总览.yaml（项目名/题材/平台/画幅/时长/集数/预算/AI策略）
+      - A2 留痕：把 S0.5 九问答案 + 确认主体/时间写入 01_内容/确认记录.yaml 需求引导段
+    write:
+      - 01_内容/剧集总览/剧集总览.yaml
+      - 01_内容/确认记录.yaml（A2 用户确认留痕：需求引导/剧本/分镜/成片各段）
+      - 03_工具/平台/平台.yaml（平台接入登记；轻量项目由 init_project 从模板复制默认值，已含 access 登记）
+    verify:
+      - validate.py --project <项目路径> --stage S0
+      - A4：平台接入已登记（项目侧 平台.yaml 存在则至少一个平台 access 非占位，否则 validate 报错；缺文件=轻量项目读模板，仅 warn）
+      - A2：确认记录.yaml 需求引导段——剧集总览填实后须留痕（未留痕 validate 报错；缺文件=旧项目仅 warn）
+
+  - id: S1
+    name: 定义内容
+    human: 角色卡/场景卡/剧本逐项起草后请用户确认再定稿
+    read:
+      - 01_内容/剧集总览/剧集总览.yaml
+      - 01_内容/角色/*.yaml
+      - 01_内容/场景/*.yaml
+    act:
+      - 按剧集总览写各集梗概
+      - 定义角色（参考角色模板 → 写真实角色卡）
+      - 定义场景（参考场景模板 → 写真实场景卡）
+      - 编写剧本（Fountain，参考剧本模板）
+    write:
+      - 01_内容/角色/{角色}.yaml
+      - 01_内容/场景/{场景}.yaml
+      - 01_内容/剧本/{第XX集}.fountain
+    verify:
+      - validate.py --project <项目路径> --stage S1
+
+  - id: S2
+    name: 分集策划
+    human: 分镜节奏（镜头数/时长分配）请用户确认
+    read:
+      - 01_内容/剧集总览/剧集总览.yaml
+      - 01_内容/剧本/{第XX集}.fountain
+    act:
+      - 拆解剧本为分镜（每镜头：画面/运镜/时长/生成方式/依赖首帧）
+      - 音画对齐源头约束（见七、音画对齐契约）：每镜定 shot_type/target_duration_bucket（平台原生时长桶）/narration_char_budget（旁白字数=桶×语速）；旁白超预算→按 beat_markers 语义节拍拆镜，不足→合并或留停顿
+      - 规划生成任务（批次/平台/预算/依赖）
+    write:
+      - 02_执行/{第XX集}/分镜.yaml
+      - 02_执行/{第XX集}/任务.yaml
+      - 02_执行/{第XX集}/状态.yaml
+    verify:
+      - validate.py --project <项目路径> --stage S2
+      - run_gate.py --project <项目路径> --gate G0   # 策划规格审查（平台规格/品牌禁令/风格锚定/预算），通过后方可进入 S3（与 SKILL S2、pre_deliver G0 强制一致）
+
+  - id: S3
+    name: 生成与审查（循环）
+    human: 关键提示词可请用户过目；红线项审查判定（水印/品牌/变形/违规）请用户终审
+    read:
+      - 02_执行/{第XX集}/状态.yaml
+      - 02_执行/{第XX集}/任务.yaml
+      - 02_执行/{第XX集}/分镜.yaml
+      - 03_工具/平台/平台.yaml
+      - 03_工具/提示词库/*.yaml
+      - 05_审查/红线规则.yaml
+      - 05_审查/gate规则.yaml
+    act:
+      - 按任务批次执行生成（提示词由 gen_prompt.py 从角色/场景卡组装）
+      - 先音频后视频（SKILL S3）：批次三 旁白音频（tts.py --all 统一语速合成，绝不为时长变速 → check_audio.py 质检含语速一致性 → G4）→ build_timeline.py 构建音画时间轴（拆镜优先于慢放、慢放限幅≤1.2x、旁白不足由环境音填充）→ 批次四 镜头视频（按桶时长生成 → adjust_video_duration.py 适配；带原生音频禁慢放）
+      - 每批生成后运行 run_gate.py 审查（G1-G4）
+      - 审查结论写回 状态.yaml 与 05_审查/记录/
+      - 不合格 → 返工（更新状态.yaml）
+    write:
+      - 02_执行/{第XX集}/资产/（生成物落盘）
+      - 02_执行/{第XX集}/状态.yaml
+      - 02_执行/{第XX集}/资产/音频/声音配置.yaml（tts 音色/语速参数记录，与 gate规则 G4 target 一致）
+      - 02_执行/{第XX集}/时间轴.yaml（build_timeline 产出：每镜头起止与视频适配方式）
+      - 02_执行/{第XX集}/质检报告.yaml（quality_check --output）
+      - 05_审查/记录/{第XX集}_gate.yaml
+    verify:
+      - validate.py --project <项目路径> --stage S3
+      - 状态.yaml 中该集全部资产 status=已通过
+
+  - id: S4
+    name: 剪辑成片
+    human: 剪辑方案（结构/混音/字幕）与成片请用户试看确认
+    read:
+      - 02_执行/{第XX集}/状态.yaml
+      - 02_执行/{第XX集}/资产/
+      - 04_素材库/音乐/*.yaml
+      - 04_素材库/音效/*.yaml
+    act:
+      - 按 时间轴.yaml 组装成片（edit_episode.py：拼接视频+旁白，可选 BGM/字幕）
+      - 混音（旁白/对白/BGM/音效）
+      - 字幕、调色、导出
+      - 交付前强制检查（pre_deliver_check.py：时间轴完整+Gate+质检+音画同步+红线）
+    write:
+      - 02_执行/{第XX集}/成片/{第XX集}_v{n}.mp4
+      - 02_执行/{第XX集}/成片/_work/（剪辑中间产物：filelist/concat 音轨等，可再生）
+    verify:
+      - run_gate.py <项目路径> --episode {第XX集} --gate G5
+      - pre_deliver_check.py <项目路径> --episode {第XX集}
+
+  - id: S5
+    name: 发布与复盘
+    human: 发布信息（平台/标题/标签/封面）请用户确认
+    read:
+      - 02_执行/{第XX集}/成片/
+      - 03_工具/平台/平台.yaml
+    act:
+      - 发布前 G6 审查（合规/规格/授权）
+      - 发布
+      - 复盘（耗时/问题/回流）
+    write:
+      - 02_执行/{第XX集}/成片/成片记录.yaml  # 发布数据记入 publish_plan + post_data
+      - 02_执行/{第XX集}/复盘.yaml
+    verify:
+      - run_gate.py <项目路径> --episode {第XX集} --gate G6
+
+# ============================================================
+# 二、Gate 依赖（前一层未通过不得进入下一层）
+# ============================================================
+
+gate_dependencies:
+  G0: {requires: S2}          # 策划规格审查：剧本/任务/平台规格通过后再生成
+  G1: {requires: S1}          # 一致性资产前需内容定义完成
+  G2: {requires: G1, batch: 按场景}   # 关键帧依赖一致性资产
+  G4: {requires: G2}          # 先音频后视频：旁白音频依赖分镜定稿（G2 后即执行，见 SKILL S3 批次三）
+  G3: {requires: [G2, G4]}    # 视频按关键帧 + 旁白时间轴生成（目标时长来自 时间轴.yaml，build_timeline 产出）
+  G5: {requires: [G3, G4]}    # 剪辑依赖视频+音频
+  G6: {requires: G5}          # 发布依赖成片
+
+# ============================================================
+# 三、状态机（素材与任务统一枚举）
+# ============================================================
+
+state_machine:
+  asset:
+    - 待生成
+    - 已生成待审
+    - 审查中
+    - 已通过
+    - 返工中
+    - 作废
+  episode:
+    - 待策划
+    - 策划中
+    - 生成中
+    - 审查中
+    - 剪辑中
+    - 待发布      # S4 剪辑完成、交付前检查（pre_deliver_check）通过，等待 S5 发布
+    - 已发布
+    - 已复盘
+  batch:          # 状态.yaml batches.{批次}.status 词表（audit_project 生命周期终检要求已发布时各批次=已通过）
+    - 待开始
+    - 进行中
+    - 已通过
+    - 返工中
+
+# ============================================================
+# 四、红线规则（一票否决，见 05_审查/红线规则.yaml）
+# ============================================================
+
+redlines:
+  - R1 第三方水印
+  - R2 品牌商标/标识露出
+  - R3 违规内容
+  - R4 医疗/健康绝对化表述、缺免责
+  - R5 严重伪影/主体变形/画幅漂移
+  - R6 生成物不合理（不可修复级，见 §R）
+  # A1 强制人审：05_审查/gate规则.yaml 中涉及 R1-R6 的视觉/终局项标 require_human: true
+  #   （G1-2/G1-3、G2-10、G3-1/G3-2/G3-3、G5-4、G6 全项）；run_gate --apply 遇此类项拒绝 --reviewer agent，
+  #   必须 --reviewer human 用户终审；pre_deliver_check 对**新版记录**（items 自带 require_human 标记）复核审查主体，
+  #   红线项 review_type=agent → 阻断交付；存量旧记录无此字段则不追溯（向后兼容）。
+  # 【L2】gate 状态枚举（validate 校验）：未执行/执行中/通过/返工/**不适用**。
+  #   空镜/无对应资产的门禁（如无角色→G1、无关键帧→G2、无旁白→G4）标「不适用」即视为满足
+  #   check_status_evidence 的高阶状态前置（剪辑中/待发布/已发布 要求 G0-G4 通过或不适配）；
+  #   G5/G6 仍须真实「通过」。是否确属 N/A 由 agent/用户如实标注并承担审计责任。
+
+# ============================================================
+# 五、命名约定（AI 版命名唯一权威：本节。S 前缀语义承自人读版目录结构文档表一；
+#     该文档不在本工作区（历史副本存于旧仓库），AI 版镜头视频代次式 `S01_01_02_OK.mp4`
+#     为「场景_镜头_代次_采用」，系本模板自立口径，与本节不一致时以本节为准）
+# ============================================================
+
+naming:
+  集数: 第01集  # 目录名
+  场景编号: SC01  # 剧本/分镜权威编号
+  镜头: 镜头01
+  资产文件: S01_01_02_OK.mp4  # 场景01_镜头01_第2代_采用
+  关键帧: S01_01_v1.png
+  旁白音频: 旁白_镜头01.wav  # 旁白_{镜头id}.wav（tts.py 产物，与 任务.yaml/状态.yaml/edit_episode --voice-prefix 一致）
+  尾帧: 下一镜头首帧（不另造 _end 后缀）  # 首尾帧模式：镜头N 尾帧 = 镜头N+1 首帧 S01_02_v1.png
+  角色资产: 角色A_v1_正面.png  # {角色名}_v{版本}_{视角}.png
+  场景资产: 场景01_客厅_傍晚_v1.png  # 场景{编号}_{名称}_{时间状态}_v{版本}.png
+  素材资产编号: CH001（角色）/ SC001（场景）  # 三位数，区别于场景编号 SC01
+  角色卡: 01_内容/角色/{角色名}.yaml
+  场景卡: 01_内容/场景/{场景名}.yaml
+
+# ============================================================
+# 六、工具链（agent 调用）
+# ============================================================
+
+scripts:
+  _common: scripts/_common.py   # 公共模块：load_y/find_episode_dir/cli_exists/run_cmd/download/extract_url；B1 note_references_evidence；C2 media_fingerprint/verify_fingerprint（内容指纹抗mtime篡改）；B4 perceptual_hash/hamming_distance/image_consistency_suspect（dHash 粗判，Pillow 可选依赖、缺则降级）
+  init_project: scripts/init_project.py # 初始化纯数据工作区（目录骨架 + 剧集总览 + A2 确认记录.yaml 骨架）
+  new_episode: scripts/new_episode.py
+  gen_prompt: scripts/gen_prompt.py
+  generate_asset: scripts/generate_asset.py # 按平台接入方式生成资产（官方CLI/API/插件直接生成 rc0；本平台内置·连接器/MCP → 产出「生成工单」rc3 交 agent 执行）
+  run_gate: scripts/run_gate.py # Gate 审查（生成判定表 → 回填 → --apply 写回）；A1：含 require_human 红线项的 Gate 拒绝 --reviewer agent，须 human 终审；A1加固#7b：--apply 校验记录项须覆盖规则全集（删项不能少审，缺失即拒并点名红线项），规则缺失则回退模板规则；B1：note 须引用具体证据（文件名/路径/时间码/报告），纯形容词判语不合格；C2：--apply 记录被审媒体资产内容指纹；B4：关键帧质检报告有 consistency_suspect 时拒绝 --reviewer agent（须 human 定向比对），数据驱动、报告缺该字段则跳过
+  generate_filelist: scripts/generate_filelist.py # S4 拼接：状态已通过视频 → concat filelist（--latest 多版本择优）
+  quality_check: scripts/quality_check.py # G3/G5 自动初审：ffprobe 质检（时长/画幅/帧率/黑帧/音轨），参数依据 standards/视听标准.yaml；B2：--watermark-ok 水印确认须引用抽帧证据（文件名/数量/部位），裸「无水印」不合格
+  check_keyframes: scripts/check_keyframes.py # 【新增】关键帧生成后即时质检：分辨率/画幅/格式/文件完整性/内容安全提示，不合格立即返工；B4：关键帧 vs character_anchor 参考图 dHash 感知哈希粗判（Pillow 可选，缺则降级跳过），超阈记入 consistency_suspect 转人审、绝不自动 FAIL
+  check_audio: scripts/check_audio.py # 【新增】音频生成后即时质检：时长/采样率/声道/音量/静音/镜头间音量一致性/语速一致性(漂移>15%FAIL)/环境音底床技术校验，不合格立即返工
+  tts: scripts/tts.py # G4 音频：Edge TTS 免费旁白（voice_over → wav；--all 批量生成全部镜头；语速全季锁定 rate_lock，批量后输出时长偏差报告）
+  build_timeline: scripts/build_timeline.py # 【新增】构建音画时间轴：先音频后视频，按决策树(direct/ambient_fill/slight_slow≤1.2x/split/concat_loop)计算每镜头起止/目标时长/拆镜段数
+  adjust_video_duration: scripts/adjust_video_duration.py # 【新增】视频时长自动适配：拆镜优先/裁剪/轻微慢放(≤1.2x限幅)/拼接；原生音频禁慢放，静音视频不崩溃
+  check_av_match: scripts/check_av_match.py # 【新增】音画匹配专项质检：时间轴↔实际视频时长偏差/慢放限幅/原生音频禁慢放/拆镜完备/环境音覆盖/时间轴自洽（adjust 后、G5 前跑）
+  edit_episode: scripts/edit_episode.py # 【新增】标准化剪辑：按时间轴拼接视频+旁白，分层混音(旁白+环境音底床+BGM+旁白侧链ducking+可选原生音频)，可选字幕，导出成片
+  pre_deliver_check: scripts/pre_deliver_check.py # 交付前强制检查：时间轴完整+所有Gate通过+四类质检无FAIL+音画同步+无红线违规；A1 复核新版记录红线 Gate 须 human；C2 复核被审资产内容指纹（审查后被改→阻断，存量无指纹记录跳过）
+  validate: scripts/validate.py   # 结构/枚举/依赖校验（每阶段必跑）；A2 确认留痕 + A3 状态↔证据防跳级 + A4 平台接入登记 + 平台 audio_capability/意图↔能力告警
+  audit: scripts/audit_project.py # 全面跨文件一致性审查（S3 后/发布前跑）；A3/C1 生命周期终检放宽到「待发布」及以上；C4 跨集角色一致性（同名参考图跨集 dHash 比对，疑似漂移→提示、永不FAIL，单集项目跳过）
+  selfcheck: scripts/selfcheck.py # 安全自检：插件 schema/危险模式/覆盖 diff/endpoint 白名单/注入用例（加插件后必跑）
+  tests: scripts/tests/run_all.py # 门禁加固回归测试：run_all.py 统一入口（自动发现 test_*.py）+ test_b4_unit/test_b4_integration/test_c4_integration/test_r_fixes/test_coverage_guard（#7b 记录项须覆盖规则全集）；全程 temp 夹具、不碰存量项目；B4/C4 依赖 **Pillow（可选）**，缺则该套自动 SKIP(exit0)，绝不成为硬依赖（其余套不需 Pillow）
+
+examples:   # 场景命令集（每场景一文件：命令+预期输出+完成标志；agent 按意图路由参考）
+  新建项目: examples/01_新建项目.md
+  定义内容: examples/02_定义内容.md
+  生成审查: examples/03_生成与审查.md
+  成片发布: examples/04_成片与发布.md
+  新增集: examples/05_新增集与系列化.md
+  官方Skill生成: examples/06_官方Skill生成.md
+
+工具库:
+  ffmpeg命令库: 03_工具/ffmpeg命令库.yaml  # S4 剪辑/校验命令（concat/混音/字幕/导出/封面）
+  平台插件: 03_工具/平台插件/  # 平台能力声明库（可灵/即梦/通义/LibTV + 插件模板），generate_asset 声明驱动，加平台=写一个 yaml
+  模型: 03_工具/模型/模型.yaml  # 本地模型登记（Checkpoint/LoRA/工作流/许可证）
+  提示词库: 03_工具/提示词库/  # 风格参考/角色提示词/场景提示词/平台指南（模板侧为参考样例；gen_prompt.py 读**项目侧** 03_工具/提示词库/风格参考.yaml，轻量项目缺则用内置默认质量词/负面词，无模板侧回退）
+
+05_审查:
+  红线规则: 05_审查/红线规则.yaml
+  gate规则: 05_审查/gate规则.yaml
+  §R合理性: 05_审查/合理性规则.yaml
+  内容审核清单: 05_审查/内容审核清单.md
+  审查记录模板: 05_审查/审查记录模板.yaml   # 记录结构样例（gate 判定表由 run_gate.py 生成；issues 人工补记）
+  记录目录: 05_审查/记录/
+
+# ============================================================
+# 七、音画对齐契约（P0；解决 TTS 旁白与生成视频匹配度、保护声音一致性）
+# ============================================================
+# 核心铁律：旁白永不为时长拉伸——语速全季锁定，时长差由视频侧/剪辑侧/环境音层吸收。
+av_alignment:
+  原则:
+    - 旁白语速全季锁定（声音配置.yaml rate_lock=true），绝不逐镜头变速/拉伸音频对齐视频
+    - 源头对齐优先：分镜阶段按平台原生时长桶约束旁白字数，从根上消除 crop/slow/concat
+    - 拆镜优先于慢放：旁白超桶时长→按 beat_markers 语义边界拆镜（每镜一个原生时长视频）
+    - 时长余量由环境音底床/自然停顿/末帧定格吸收（不用旁白填）
+    - 慢放仅限幅兜底：factor≤1.2x，且带原生音频的镜头禁止慢放（改拆镜）
+    - 生成路由无关：音画对齐只认能力声明，不认生成路径。原生音频/口型/时长桶统一读平台条目 audio_capability（外部平台插件 与 平台.yaml 连接器/本平台内置条目同 schema），缺失即按保守回退（不支持原生音频→统一 TTS）。两条生成路由（外部平台插件 mode:cli/api/manual；agent 自带生成/连接器 access:连接器/MCP/本平台内置）走同一套对齐与混音契约。
+  时长桶:
+    来源: 平台插件 / 平台.yaml 连接器条目 output.max_duration_s / min_video_duration（无声明则 build_timeline --min/--max-video-duration 兜底）
+    常见桶: [5, 10]
+    语速标定: 声音配置.yaml chars_per_second（默认 4.8 字/秒，中文正常语速）
+    旁白字数预算: narration_char_budget = target_duration_bucket × chars_per_second
+  镜头类型:
+    narration: 旁白驱动（画外音 V.O.）→ 统一 TTS（确定性一致），视频静音，环境音垫底
+    dialogue: 对白驱动（画面内说话）→ 原生音频+口型（插件或连接器条目 audio_capability.lip_sync）+ 音色双锚定
+    mixed: 旁白+对白混合 → 旁白走 TTS、对白走原生音频，分层混音
+  适配决策树: 见 build_timeline.py determine_adjustment（direct/ambient_fill/slight_slow≤1.2x/split/concat_loop）
+  分层混音: 见 edit_episode.py（旁白主 + 环境音垫-18~-24dB + BGM垫-20dB + 对白主；旁白/对白出现时环境音&BGM 侧链 ducking）；混音取舍(D3)：视频自带原生环境音（分镜 audio.ambient_source=native）且启用原生音频层时，抑制 library 环境音底床避免双层浑浊（显式 --ambient 为强制覆盖，保留但告警）
+  审查: G3 运动节奏↔旁白节拍对齐；G4 语速一致性（check_audio 自动）+环境音电平；G5 音画同步+分层电平+慢放限幅合规（check_av_match）
+
+docs:
+  历史映射: docs/历史/参考_标准文档映射.md  # 旧结构→新结构对照（存量数据迁移参考，非 agent 运行依赖）
+
+# 规范引用（agent 操作权威：本模板内置 standards/ 机器规则，直接读取，无需外部映射）
+# 人读对照版在本工作区 ../../视频制作模板（实拍版）/标准文档/（12 份，与本 standards/ 分别服务实拍与全 AI 流程）；本 Skill 体系以 standards/ 与 naming 节为准
+standards:
+  视听标准: standards/视听标准.yaml           # G3/G4/G5 参数依据（帧率/电平/响度/编码）
+  发布规范: standards/发布规范.yaml           # G6 依据（平台规格/合规/版权）
+  协作规范: standards/协作规范.yaml           # 多平台 AI 协作（溯源/一致性/成本/版权）
+  备份规范: standards/备份规范.yaml           # 备份分级/时机/验证
+  fountain规则: standards/fountain规则.yaml   # 剧本格式规则（.SC01/@旁白 (V.O.) 等）
+  命名权威: MANIFEST.yaml 命名节            # 命名规则以内置 naming 节为唯一权威（见该节注释）

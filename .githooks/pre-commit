@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""检查 Git 暂存的文件和内容。报错仅显示文件名和问题类型。"""
+
+import os
+import re
+import subprocess
+import sys
+
+
+SIGNATURES = {
+    "私钥": rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY(?: BLOCK)?-----",
+    "访问令牌": (
+        rb"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{30,}"
+        rb"|glpat-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9_-]{24,}"
+        rb"|xox[baprs]-[A-Za-z0-9-]{20,}|AIza[0-9A-Za-z_-]{35}"
+        rb"|(?:AKIA|ASIA)[A-Z0-9]{16})\b"
+    ),
+    "明文授权头": rb"(?i)\bauthorization[\"']?\s*[:=]\s*[\"']?bearer[ \t]+[A-Za-z0-9._~+/=-]{16,}",
+    "明文凭据赋值": (
+        rb"(?im)(?:^|[{,])[ \t]*(?:export[ \t]+)?[\"']?(?:[a-z0-9_.-]+[_-])?"
+        rb"(?:api[_-]?key|access[_-]?key|secret[_-]?key|access[_-]?token|api[_-]?token"
+        rb"|auth[_-]?token|refresh[_-]?token|client[_-]?secret|token|password|passwd)"
+        rb"""[\"']?[ \t]*[:=][ \t]*[\"']?[A-Za-z0-9+/=_!@#%~-]{8,}(?:[\"'\s,;}\]]|$)"""
+    ),
+}
+CHECKS = [(label, re.compile(pattern)) for label, pattern in SIGNATURES.items()]
+
+
+def git(*args, **kwargs):
+    return subprocess.check_output(["git", *args], **kwargs)
+
+
+def main():
+    # 禁用重命名合并，使每个目标路径对应一条记录。对象 ID 指向暂存版本。
+    diff = git("diff", "--cached", "--raw", "--no-abbrev", "--no-renames",
+               "--diff-filter=AMT", "-z", "--")
+    fields = diff.split(b"\0")[:-1]
+    blobs = {}
+    for header, path in zip(fields[::2], fields[1::2]):
+        _, mode, _, oid, _ = header.split()
+        if mode != b"160000":
+            blobs[path] = oid.decode("ascii")
+    if not blobs:
+        return 0
+
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin", "-z"],
+        input=b"\0".join(blobs) + b"\0", stdout=subprocess.PIPE, check=False,
+    )
+    if ignored.returncode not in (0, 1):
+        return ignored.returncode
+    excluded = set(ignored.stdout.split(b"\0")[:-1])
+    failed = False
+    for path, oid in blobs.items():
+        if path in excluded:
+            reason = "忽略规则已排除此文件"
+        else:
+            content = git("cat-file", "blob", oid)
+            reason = next((label for label, check in CHECKS if check.search(content)), None)
+        if reason:
+            print(f"提交已拦截：{os.fsdecode(path)}（{reason}）", file=sys.stderr)
+            failed = True
+    return int(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

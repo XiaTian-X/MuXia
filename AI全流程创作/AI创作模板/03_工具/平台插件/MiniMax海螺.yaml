@@ -1,0 +1,31 @@
+# 平台插件 · MiniMax 海螺（Hailuo H3）
+# 调研核实（2026-09-17）：MiniMax H3（海螺3）为「统一音视频生成」模型，原生双声道、自带原生音效、最高 2K。
+# 接入方式已核实，但与本模板 gen_via_api_plugin（DashScope 形态）结构不兼容，故先以 mode: manual 声明落地：
+#   ① 官方开放平台：base https://api.minimax.cn（海外 api.minimax.io）；文生视频 POST /v1/video_generation
+#      （H3 走 /v2/video_generation，model=MiniMax-H3；v1 model 有 MiniMax-Hailuo-2.3/Hailuo-02/T2V-01*）；
+#      查询 GET /v1/query/video_generation?task_id=… → status(Success/Fail)+file_id → 再 GET /v1/files/retrieve?file_id=… 取下载地址（两步式）。
+#   ② 阿里云百炼：POST https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis
+#      （model=MiniMax/MiniMax-H3，header X-DashScope-Async: enable，input.media[] 传首/尾帧或 driving_audio；仅华北2北京；
+#       轮询 GET …/api/v1/tasks/{task_id} → output.task_status=SUCCEEDED → output.video_url）。
+# 不兼容点（升级为 api 模式需先改 gen_via_api_plugin）：file_id 两步取址 / 状态枚举 Success≠SUCCEEDED / 图生视频用 input.media[] 数组 / endpoint 含动态 {WorkspaceId} 子域（精确域名白名单不匹配）。
+id: minimax
+name: MiniMax海螺
+type: 视频生成
+mode: manual
+source: 官方
+install: "MiniMax 开放平台申请 API Key（platform.minimax.cn）；或经阿里云百炼调用 model=MiniMax/MiniMax-H3（需华北2北京 DASHSCOPE_API_KEY）"
+login: "export MINIMAX_API_KEY=<你的Key>（Key 存环境变量/密码管理器，绝不写入项目文件）"
+check: null
+key_env: MINIMAX_API_KEY
+capabilities: null            # manual：generate_asset 输出组装提示词并引导到 MiniMax 海螺官方平台/百炼生成后按命名落盘
+result: null
+params: null
+limits: "文生视频/图生视频（首帧/尾帧/首尾帧）；duration 4-15s；resolution 768P/2K；ratio 文生视频须指定具体比例（非 adaptive）；H3 统一音视频生成含原生音效/双声道。API 接入细节见文件头注释（官方两步式 file_id / 百炼 DashScope 形态），升级为 api 模式前需先扩展 gen_via_api_plugin"
+official_skill: null
+audio_capability:            # 调研确认（2026-09-17）：H3 统一音视频生成、原生双声道、自带原生音效
+  native_audio: true         # H3 音画一体直出（原生音频/音效）
+  ambient: true              # 自带原生音效/环境音
+  lip_sync: false            # 「统一音视频生成」可能含口型，但官方 API 参考未明确口型对齐参数 → 保守置 false（确认后再置真）
+  voice_consistency: 较好非确定  # 跨镜头声音一致性较好但非确定 → 旁白仍以统一TTS为一致性骨架
+  audio_models: []           # H3 档（model=MiniMax-H3 官方 / MiniMax/MiniMax-H3 百炼）；版本以官方为准，勿写死
+  note: "调研确认（2026-09-17）：MiniMax H3（海螺3）为统一音视频生成模型，原生双声道、自带原生音效、最高 2K（多源产品公告 + 实测文佐证）。诚实边界：①官方视频 API 参考（/v1|v2/video_generation）未显式写音频输出参数，音频为模型统一生成能力，启用/档位以官方为准；②lip_sync 未明确，保守置 false；③带原生音频的镜头禁止慢放（见 build_timeline/adjust）；④跨镜头对白一致性仍以统一TTS旁白为骨架，原生音频作增强。当前 mode=manual：generate_asset 输出提示词并引导官方平台/百炼生成后落盘；如需自动化 api 生成，需先扩展 gen_via_api_plugin 支持 file_id 两步取址与 input.media[] 结构"

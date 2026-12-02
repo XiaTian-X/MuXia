@@ -1,0 +1,7 @@
+# 参考图索引 · 模板
+# 视觉风格参考图登记（REF 编号）。agent 在 S1/S3 阶段读取作参考基准。
+
+references:
+  - {id: REF001, file: null, category: 色调参考, desc: null, source: null, usage: 指导调色, episodes: []}
+
+channels: []

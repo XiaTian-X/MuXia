@@ -1,0 +1,41 @@
+# 角色卡 · 模板
+# 复制为 {角色名}.yaml（如 角色A.yaml），逐项填写。
+# 本文件是 agent 生成该角色资产与提示词的唯一数据源（S1/S3 阶段读取）。
+
+role:
+  name: （填写角色名）
+  type: 主要角色            # 主要角色 / 次要角色（画外/背影）
+  age: （如：28）
+  occupation: （如：公司职员）
+  personality: [（如：内向）, （如：敏感）]
+
+appearance:                  # ★固定描述模板：所有平台逐字复用，不要每次现编
+  zh: （如：偏瘦的年轻女性，齐肩黑发，常穿灰色针织开衫和深色长裤，背一个旧帆布包）
+  en: （如：a slim young woman, shoulder-length black hair, grey knit cardigan, dark trousers, worn canvas bag）
+
+# 参考图集（角色首次入画那集生成，存 02_执行/{第XX集}/资产/角色资产/）
+# 字段类型约定：reference_images 内全部为文件路径；source_episode 等元数据字段放在 role 层
+reference_images:
+  front: （如：02_执行/第01集/资产/角色资产/角色A_v1_正面.png）
+  side: null                 # 未生成可留 null
+  back: null                 # 未生成可留 null
+
+# 参考图生成来源（元数据，非文件路径）：生成参考图的集数；后续集引用路径复用，不复制
+source_episode: 第01集
+
+consistency:
+  method: 固定描述模板 + 参考图锚定
+  params: {}                # 如 {seed: 42, lora: 角色A_v1, ref_weight: 0.6}
+
+# AI 配音（如角色有对白）
+voice:
+  tts_platform: （如：剪映文本朗读）
+  timbre: （填写音色名，全季固定）
+  speed: （如：0.9）
+
+# 各集变化（可选；agent 生成剧本时参考）
+changes:
+  - episode: 第01集
+    appearance: （如：灰色开衫）
+    psychology: （如：平静略带孤独）
+    notes: （如：夜晚散步）

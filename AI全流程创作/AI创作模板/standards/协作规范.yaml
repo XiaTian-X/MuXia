@@ -1,0 +1,146 @@
+# 多平台 AI 协作规范 · 机器规则版
+# agent 直接读取本文件：多平台生成协作规则（平台选用/提示词/溯源/一致性/成本/版权）。
+# 人读对照版见 ../../../视频制作模板（实拍版）/标准文档/多平台AI协作规范.md；本 Skill 体系以本机器规则为准。落地载体：03_工具/平台/平台.yaml、03_工具/模型/模型.yaml、03_工具/提示词库/*.yaml。
+
+适用模式: [实拍为主AI为辅, 全AI生成]
+
+核心理念:
+  ai是加速不是替代: true
+  本地为权威: "一切保留资产下载到项目目录；平台链接/任务ID仅作追溯"
+  可追溯可复现: "每个资产能回答：平台/提示词/参数"
+  成本可控: "登记消耗、统计成本、控制生成量"
+  合规使用: "商用前核对平台授权条款"
+
+平台分类:
+  按产出:
+    图像生成: [即梦, Midjourney]
+    视频生成: [可灵, Runway, Pika]
+    工作流: [本地ComfyUI, RunningHub]
+  按部署:
+    云端: [可灵, 即梦, RunningHub, Midjourney]
+    本地: [本地ComfyUI]
+
+选用原则:
+  运动镜头视频: 可灵
+  写实图像/角色立绘: 即梦/Midjourney
+  精确控制批量/复用工作流: 本地ComfyUI/RunningHub
+
+平台接入与API管理:
+  接入方式:
+    连接器: "WorkBuddy 连接器市场连接生成平台（如 kling-ai 可灵），agent 直接调用"
+    MCP: "自建 MCP server：官方/开源 MCP（Runway 官方、199-mcp/mcp-kling、mcp-luma、Sora MCP）配置到 ~/.workbuddy/mcp.json（command + env API Key），用户信任启用"
+    官方CLI: "国内主流平台官方命令行工具（Agent 原生）：安装 → login 浏览器 OAuth 授权 → 命令直接生成，异步任务轮询"
+    API_Key: "平台开放平台申请 API Key，经 AgentKey 等能力市场或环境变量承载，agent 组装请求调用"
+    手动: "用户手动在平台生成，按命名放入项目资产目录，agent 登记校验"
+  官方CLI平台:   # 截至 2026-08，均浏览器 OAuth 授权，凭证不落地
+    即梦: {cli: "dreamina（curl -fsSL https://jimeng.jianying.com/cli | bash）", login: "dreamina login", 能力: [文生图, 文生视频, 图生图, 图生视频, 超分, multimodal2video多模态, multiframe2video多帧连贯], 异步: "submit_id + query_result/list_task + --poll 自动轮询", 模型: [Seedance 2.0, Seedance 2.0 Fast], 限制: "macOS/Linux；并发≤3；图片参数仅本地路径"}
+    可灵: {cli: "kling（npm i -g @klingai/cli-cn 中国站）", login: "kling login；kling who_am_i 查模型", 能力: [文生图, 图生图, 文生视频, 图生视频(--image 首帧/--tailImage 尾帧), 任务查询, 账户], 技巧: "运动与镜头语言放提示词开头（广角镜头/缓慢推近/跟拍…）", 限制: "MCP 与 CLI 二选一；生成命令需 --model（who_am_i 查）或 --omni"}
+    通义万相: {cli: "DashScope CLI / qwen-video skill", key: "DASHSCOPE_API_KEY 环境变量", 能力: [文生视频(wan2.6-t2v), 图生视频(wan2.6-i2v-flash/img_url/公网URL), 多镜头叙事(prompt_extend+shot_type:multi), 自动配音], 异步: "submit → poll → 下载 mp4", 头: "X-DashScope-Async: enable"}
+    LibTV: {cli: "libtv（macOS/Linux: curl 一行装；Windows PowerShell: iwr https://liblibai-web-static.liblib.cloud/cli/1.1.1/install-libtv-cli.ps1 -useb | iex）", login: "libtv login web/phone", 能力: [画布节点全操作, script storyboard 剧本→分镜图组, 批量视频拼接], 模型: [Seedance 2.0, Kling 3.0, Wan 2.6 等50+]}
+  agent引导:
+    - 先检测已连接的连接器/MCP 或已安装的官方 CLI，有则优先
+    - 生成时优先加载该平台官方 Skill（见 官方Skill映射），其次 generate_asset.py 自研分发，再手动
+    - 无则询问用户选 MCP 自建 / 官方CLI / API_Key / 手动
+    - 每平台在 03_工具/平台/平台.yaml 登记 access（连接器/MCP/CLI/API/手动）+ api_ref（连接器名或 MCP 名或 CLI 命令/API 文档）
+  官方Skill映射:   # 平台官方/官方组织 Skill（截至 2026-08），agent 生成时优先加载
+    可灵: {skill: "klingai（Official Kling AI Skill）", 来源: "ClawHub/可灵官方 Skill 仓库", 安装: "npx clawhub@latest --dir ~/.claude/skills install klingai（或 WorkBuddy skills 目录）", 能力: [video(文生/图生/多镜头/omni), image, element主体, account配额], 特点: "意图路由决策表 + 计费纪律 + 双语输出；与 MCP/CLI 二选一"}
+    即梦: {skill: "jimeng-skills（Full-AIGC-Skills 生态，Apache 2.0）", 来源: "github.com/full-aigc-skills/jimeng-skills", 安装: "git clone 到 skills 目录", 能力: [文生图, 图生图, 文生视频, 图生视频（CLI+Prompt 双通道）], 特点: "12 个技能含提示词工程知识库"}
+    LibTV: {skill: "libtv-skills（官方 GitHub 组织 libtv-labs）", 来源: "github.com/libtv-labs/libtv-skills", 安装: "npx skills add libtv-labs/libtv-skills", 能力: [画布/节点/分镜/生成全操作], 特点: "SKILL.md + commands 文档地图 + examples 场景命令集"}
+    通义万相: {skill: "qwen-video（社区）", 来源: "skillsbot/社区", 能力: [文生视频, 多镜头, 自动配音], 特点: "DashScope API 封装；官方以 SDK/文档为主"}
+  mcp配置:
+    - "配置文件：~/.workbuddy/mcp.json（mcpServers 节点，command/args/env）"
+    - "Key 经环境变量注入（如 KLING_ACCESS_KEY、LUMA_API_KEY、RUNWAYML_API_SECRET），不写入项目"
+    - "配置后需在连接器管理页「信任」启用"
+  密钥安全:
+    - "API Key/密码只存密码管理器或环境变量，绝不写入项目文件（见 备份规范.yaml 敏感信息不入库）"
+    - "连接器授权在 WorkBuddy 连接器管理页完成，agent 不代持凭证"
+    - "官方 CLI 用 OAuth 登录（login 浏览器授权自动同步凭证），无需手动填 Key"
+  插件与命令执行安全:   # 借鉴 DeepSeek Harness 插件化安全审计教训（2026-08：配置求值/沙箱逃逸/链式 RCE）
+    - "插件 yaml 视同代码：只安装可信来源（模板自带/用户自审），不从不可信仓库直接拷贝"
+    - "项目侧 03_工具/平台插件/ 覆盖属高危操作：新增/修改插件前先审 capabilities 命令模板与 endpoint"
+    - "命令模板插值参数（prompt/路径）已由 generate_asset 经 shell_escape 转义（剥离 &|;$` 等元字符），禁止自行关闭"
+    - "使用前强制审查（对标 VSCode 安装验签）：generate_asset 每次生成前对当前插件做 schema/危险模式/密钥扫描，任一命中即拒绝执行；确认风险后可用 --skip-plugin-check 显式放行（逃生口）"
+    - "命令输出截断 50KB（防异常 CLI 无限输出撑爆内存）；下载仅 https + 媒体扩展名白名单（防明文篡改/可执行文件）"
+    - "使用前强制审查（对标 VSCode 安装验签）：generate_asset 每次生成前对当前插件做 schema/危险模式/密钥扫描，任一命中即拒绝执行；确认风险后可用 --skip-plugin-check 显式放行（逃生口）"
+    - "命令输出截断 50KB（防异常 CLI 无限输出撑爆内存）；下载仅 https + 媒体扩展名白名单（防明文篡改/可执行文件）"
+    - "mode=api 插件 endpoint 必须为可信平台官方域名；key 仅经环境变量注入，插件文件内禁止出现密钥"
+    - "下载落盘仅允许媒体扩展名白名单（mp4/webm/png/wav 等），拒绝 .exe/.js/.bat 等可执行文件"
+    - "发现可疑插件行为（异常命令/外联陌生域名）立即停用并报告，参照 DSH 审计：纵深防御优于单一沙箱"
+  插件信任模型:   # 吸收 VSCode 插件安全经验（不照搬市场/签名体系，结合本地单用户实际）
+    - "信任分层（对标 Workspace Trust）：模板内置插件=可信（等同已验证发布者）；项目侧覆盖=需人工确认——generate_asset 使用项目侧插件时输出信任提示，可跑 selfcheck --project 审查"
+    - "来源信号（对标 Publisher 信誉）：插件声明 source 字段（官方/自建/第三方），selfcheck 统计来源分布；未标注来源视为需人工确认"
+    - "最小权限（对标 Feature Contributions 审查）：插件只声明其用途所需能力（capabilities/endpoint/key_env），执行器只放行声明内内容；加插件时审查声明是否与其用途匹配"
+    - "按需激活（对标 activationEvents）：generate_asset 惰性读取插件（调用时才加载），无常驻/自启插件"
+    - "隔离失败（对标 Extension Host）：run_cmd 失败返回错误码不拖垮主流程；插件解析失败被跳过（selfcheck 捕获）"
+    - "明确不照搬：签名/证书体系、市场审核/评分/封禁清单、进程级沙箱——本地单用户 + 声明式 yaml 场景由 selfcheck 静态审查 + 信任分层等效覆盖"
+  api登记字段:
+    access: "接入方式：连接器 / MCP / CLI / API / 手动"
+    api_ref: "连接器名（如 kling-ai）/ MCP 名 / CLI 命令（如 dreamina）/ 开放平台 API 文档链接"
+    key_ref: "密钥存放位置（密码管理器条目名 / 环境变量名），不存密钥本身"
+
+生成参数基准:   # 借鉴 ComfyUI 影视工业化教程的标准化参数（写实向）
+  图生图:
+    CFG: "4-5（写实避免过度 AI 美化；艺术风可 6-7）"
+    steps: "26-30"
+    分辨率: "按画幅（1080p：16:9=1920x1080；2.39:1 电影宽屏=1280x544 起）"
+  图生视频:
+    帧率: "24（电影感）/ 30（平台主流，视听标准默认 30）"
+    运动幅度: "低（Motion Bucket 低档），大幅运动易崩坏"
+    CFG: "6-7（视频不高于 7，防畸形）"
+    单镜头: "≤5s（超长质量退化，拼接优于长生成）"
+  一致性参数:
+    IP-Adapter权重: "0.65-0.7（锁人脸，平衡一致性 vs 动作自由度）"
+    参考图权重: "50%-70%（平台角色参考）"
+    随机种子: "风格定稿后序列内锁定，跨镜头复用"
+
+提示词管理:
+  组织: [题材维度(场景/角色/风格参考), 平台维度(平台指南)]
+  风格基底: "03_工具/提示词库/风格参考.yaml 全平台统一"
+  版本化: "有效关键词记录积累，像代码一样版本化"
+  复现: "提示词连同平台/模型版本/关键参数(Steps/CFG/seed)一并记录"
+
+资产生成溯源:
+  流程: [明确目标, 选择平台, 编写提示词, 生成筛选(5-10张/条够用), 下载本地, 登记溯源]
+  溯源字段: [编号, 平台, 任务ID/链接, 平台模型/模式, 积分消耗, 生成日期, 备注]
+
+资产编号前缀:   # 三位数素材编号，与场景编号 SC01 是两套体系，勿混淆
+  SC: 场景背景
+  CH: 角色
+  PR: 道具
+  BG: 通用背景
+  T: 纹理
+  VFX: 特效元素
+  EXT: 背景扩展
+  REF: 参考图
+
+一致性管理:
+  角色:
+    - "角色锁定块：角色卡 appearance.en 逐字复用（character lock），跨镜头不重写角色描述，只变动作行"
+    - "参考图锚定：首帧图/角色参考（形象固定开关）跨镜头锁定，参考权重 50%-70%"
+    - "本地: 固定seed/LoRA/IPAdapter"
+  场景风格: 风格基底词全平台共用；常用场景备参考图
+  跨平台: 同一参考图各平台图生图，输出记录对比择优固定
+  跨镜头规则:
+    - "每镜头保持一个锚（脸/服装/场景）不变，改镜头角度优于改主体姿态"
+    - "关键道具/场景元素（clue）单独生成参考图，后续镜头复用（如：标志性物件/常驻场景）"
+    - "先生成并锁定角色/场景参考图，再进入分镜生成（架构约束，先锁设计后生产）"
+    - "首尾帧衔接：连续动作跨镜头时，镜头N尾帧 = 镜头N+1首帧（end_frame_source），模型插值中间运动，拼接接缝比单帧生成更流畅"
+
+成本管理:
+  充值记录: 平台.yaml recharge_log
+  成本统计: 按月按平台汇总（生成次数/消耗积分/折合费用）
+  控制生成量: 每轮 5-10 张/条够用，不无限制生成
+
+版权合规:
+  平台商用授权: 平台.yaml license 字段如实登记
+  AI版权归属: 商业前了解法规与平台政策
+  模型许可证: 模型.yaml license 记录，使用时遵守
+  素材来源: 音乐/音效/参考图索引登记版权（来源合法才用）
+
+质量纪律:
+  生成前明确目标: true
+  筛选取舍: 满意者入库，落选清理，不膨胀资产库
+  质量检查: [分辨率满足, 无AI瑕疵(多余肢体/文字乱码/伪影), 风格一致, 合成素材透视光照匹配]
+  版本保留: 旧版标废弃不物理删除
+
+备份细则: 见 备份规范.yaml（AI 资产 3-2-1 + 本地权威副本）

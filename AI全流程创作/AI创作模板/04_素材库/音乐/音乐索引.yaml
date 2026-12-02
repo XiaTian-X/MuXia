@@ -1,0 +1,7 @@
+# 音乐索引 · 模板
+# 背景音乐登记与版权信息（BGM 编号）。G4 审查依据之一（来源合法、响度低于旁白）。
+
+music:
+  - {id: BGM001, file: null, title: null, artist: null, duration: null, mood: null, license: null, attribution_required: false, source_url: null, used_in: []}
+
+channels: [YouTube Audio Library, Pixabay Music]

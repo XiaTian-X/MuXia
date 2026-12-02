@@ -1,0 +1,25 @@
+# 平台插件 · 即梦（字节）
+# 官方 CLI：curl 一行装；官方仅 macOS/Linux；--image 仅本地路径；语法已对照官方文档 2026-08 核对
+id: dreamina
+name: 即梦
+type: 视频生成
+mode: cli
+source: 官方
+platforms: [darwin, linux]
+install: "curl -fsSL https://jimeng.jianying.com/cli | bash"
+login: "dreamina login"
+check: "dreamina user_credit"
+capabilities:
+  text_to_video: 'dreamina text2video --prompt="{prompt}" --duration={duration} --ratio=16:9 --video_resolution=720P --poll={poll}'
+  image_to_video: 'dreamina image2video --image {keyframe} --prompt="{prompt}" --duration={duration} --poll={poll}'
+result: "result_json.videos[].video_url"
+params: {poll: 300}
+limits: "官方仅支持 macOS/Linux；--image 仅本地路径；并发≤3；Seedance 系列（含音视频同步档位，具体型号以官方为准）"
+official_skill: jimeng-skills
+audio_capability:
+  native_audio: true          # 已确认支持音视频同步生成（口型/环境音效一次到位）
+  ambient: true               # 可生成环境音/音效
+  lip_sync: true              # 支持对白口型对齐
+  voice_consistency: 较好非确定  # 跨镜头声音一致性较好但非确定 → 旁白仍以统一TTS为一致性骨架
+  audio_models: []            # 支持音视频同步的模型档位以官方为准（勿凭记忆写死版本号，生成前核对；如 Seedance 2.5 音视频同步档）
+  note: "调研确认（2026-09-17）：Seedance 2.5 已上线原生音频/音画同步生成、自带音效、人物口型一次到位、跨镜头声音可保持较好一致（非确定）。启用原生音频需在生成命令选支持音视频同步的模型档位（以官方文档/who_am_i 核对）；带原生音频的镜头禁止慢放（见 build_timeline/adjust）；跨镜头对白一致性建议仍以统一TTS旁白为骨架，原生音频作环境/对白增强"

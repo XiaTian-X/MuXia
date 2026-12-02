@@ -1,0 +1,16 @@
+# AI 资产索引 · 模板
+# 跨集共享 AI 资源（通用背景 BG / 纹理 T / 特效 VFX / 风格测试）。
+# 沉淀判定：被 ≥2 集复用的 AI 资源 → 沉淀到本索引（04_素材库/AI资产/）；单集专属资产存 02_执行/{第XX集}/资产/，不在此登记。
+# 说明：本索引与 04_素材库/参考图/参考图索引.yaml 为组织性登记文件（供人/agent 查阅与版权追溯），当前不被脚本强制校验。
+
+assets:
+  general_backgrounds:
+    - {id: BG001, file: null, desc: null, resolution: null, license: null, used_in: []}
+  textures:
+    - {id: T001, file: null, desc: null, resolution: null, license: null, used_in: []}
+  vfx:
+    - {id: VFX001, file: null, desc: null, license: null, used_in: []}
+  style_tests:
+    - {id: test-01, date: null, purpose: null, result: null, adopted_params: null}
+
+# 风格测试唯一记录处，结论回填 03_工具/提示词库/风格参考.yaml

@@ -1,0 +1,7 @@
+# 音效索引 · 模板
+# 共享音效登记与版权信息（SFX 编号）。G4 审查依据之一。
+
+sfx:
+  - {id: SFX001, file: null, name: null, category: 环境音, duration: null, source: null, license: null, used_in: []}
+
+channels: [Freesound, Pixabay Sound Effects]

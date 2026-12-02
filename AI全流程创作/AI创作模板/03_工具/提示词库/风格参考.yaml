@@ -1,0 +1,20 @@
+# 提示词库 · 风格参考
+# 项目视觉风格的唯一机器定义。与 01_内容/剧集总览/剧集总览.yaml 视觉风格同步（两处视图）。
+# agent 组装所有提示词时以此为风格基底。
+
+style:
+  name: （填写风格名，如：暖冷对比写实风）
+  palette: {primary: （如：暖黄）, shadow: （如：冷蓝）, saturation: 低, contrast: 中}
+  reference_films: [（如：《XXX》室内暖光）, （如：《YYY》室外自然光）]
+
+# 通用质量词（所有生成任务追加）
+quality_words: "high quality, detailed, professional, cinematic"
+
+# 通用负面提示词（所有生成任务追加）
+negative_prompt: "cartoon, anime, painting, drawing, oversaturated, overexposed, blurry, low quality, watermark, text, no brand logos"
+
+# 风格测试（唯一记录处：04_素材库/AI资产/AI资产索引.yaml 的 style_tests 段）
+# 测试结论确定后，将风格关键词回填到下方 style_definition
+style_definition:
+  base: []
+  per_scene: {}

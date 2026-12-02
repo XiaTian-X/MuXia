@@ -1,0 +1,30 @@
+# 剧集总览 · 模板
+# 复制为 剧集总览.yaml，逐项填写。agent 以此文件驱动 S1-S5 各阶段。
+# 状态枚举见 MANIFEST.yaml state_machine.episode
+
+project:
+  name: （填写项目名）
+  genre: （如：治愈系生活短剧）
+  platforms: [（如：B站）, （如：抖音）]
+  main_aspect: 16:9          # 16:9 或 9:16，全系列不变
+  episode_duration: （如：50s）
+  planned_episodes: （如：12）
+  budget_per_episode: （如：XX积分）
+  ai_strategy:
+    image_platform: （如：即梦）
+    video_platform: （如：可灵）
+    tts_platform: （如：剪映文本朗读）
+    narration_driven: true    # 旁白驱动，对白精简
+    consistency: 固定描述模板+参考图锚定
+
+# 每集一条。episodes 由 scripts/init_project.py（第01集）与 scripts/new_episode.py（后续集）自动登记，
+# 无需手动维护结构；登记后 agent 按需补填 title/synopsis/milestones。
+episodes: []
+
+# 条目结构（示例，勿留作正式数据）：
+#   - episode: 第01集
+#     title: （填写标题）
+#     synopsis: （一句话梗概）
+#     status: 待策划
+#     depends_on: []
+#     milestones: [剧本定稿, 生成完成, 审查通过, 发布]

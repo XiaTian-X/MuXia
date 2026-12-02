@@ -1,0 +1,23 @@
+# 平台插件 · LibTV（LiblibAI）
+# 官方 CLI：libtv（curl 一行装）；画布/会话模式——生成走官方 skill（libtv-skills）或网页画布后落盘，
+# 本插件不承载命令模板，故 mode: manual（generate_asset 将输出提示词并引导手动/官方 Skill 生成）
+id: libtv
+name: LibTV
+type: 全流程画布/视频生成
+mode: manual
+source: 官方
+install: "macOS/Linux: curl -fsSL https://liblibai-web-static.liblib.cloud/cli/1.1.1/install-libtv-cli.sh | bash；Windows PowerShell: iwr https://liblibai-web-static.liblib.cloud/cli/1.1.1/install-libtv-cli.ps1 -useb | iex"
+login: "libtv login web/phone"
+check: null
+capabilities: null
+result: null
+params: null
+limits: "画布节点操作由 agent 按官方 skill（libtv-skills，npx skills add libtv-labs/libtv-skills）驱动，或网页生成后按命名约定落盘；CLI 安装命令含 curl|bash / iwr|iex，执行前人工确认官方域名"
+official_skill: libtv-skills
+audio_capability:            # 节点式无限画布，聚合托管多模型（即梦Seedance/HappyHorse 1.0 等），音频能力依所选模型节点
+  native_audio: false        # 平台级不保证；取决于画布所选模型节点（选用支持音画同步的模型时可产出原生音频）
+  ambient: false
+  lip_sync: false
+  voice_consistency: 无       # 平台级不适用（一致性依所选模型）
+  audio_models: []           # 若项目固定选用某支持音频的模型节点，据该模型能力填写
+  note: "调研确认（2026-09-17）：LibTV 为哩布哩布的节点式无限画布平台，聚合托管多个顶级视频模型（如即梦 Seedance、HappyHorse 1.0 等），面向人与 Agent。平台本身不保证音频能力，取决于画布所选模型节点——选用支持音画同步的模型（如 Seedance 2.5）时可产出原生音频。若项目固定选用某支持音频的模型节点，可据该模型能力将 native_audio/ambient/lip_sync 置真并填 audio_models；未固定前管线走「统一TTS旁白+分层环境音」回退路径"

@@ -1,0 +1,32 @@
+# 平台插件 · 通义万相（阿里）
+# DashScope API（mode: api，source: 官方）；端点/模型/字段/轮询已对照官方文档 2026-08 核对
+# 提交：POST endpoint（需 X-DashScope-Async: enable 头）→ 轮询 GET {endpoint}/../tasks/{task_id} → output.video_url
+id: dashscope
+name: 通义万相
+type: 视频生成
+mode: api
+source: 官方
+install: "百炼平台申请 API Key"
+login: "export DASHSCOPE_API_KEY=<你的Key>（Key 存环境变量/密码管理器，绝不写入项目文件）"
+check: null
+key_env: DASHSCOPE_API_KEY
+endpoint: https://dashscope.aliyuncs.com/api/v1/services/aigc/video-generation/video-synthesis
+task_url: https://dashscope.aliyuncs.com/api/v1/tasks/{task_id}
+headers: {X-DashScope-Async: enable}
+models:
+  text_to_video: wan2.6-t2v
+  image_to_video: wan2.6-i2v-flash
+input_fields: {image: img_url}
+params:
+  text_to_video: {size: "1280*720", shot_type: "single", prompt_extend: true, watermark: false}
+  image_to_video: {resolution: "720P", prompt_extend: true, watermark: false}
+poll: {interval_s: 10, max_sec: 600, status_path: "output.task_status", success: SUCCEEDED, url_path: "output.video_url"}
+limits: "图生视频需图片公网 URL（--keyframe-url）；北京默认端点，其他区域需换"
+official_skill: null
+audio_capability:            # 调研确认（2026-09-17）：Wan2.6 支持音画同步 + 声音驱动（阿里官方）
+  native_audio: true         # 万相2.6 支持音画同步；wan2.5-i2v-preview 输出模态含 Audio（华北2北京）
+  ambient: true              # 音画同步含环境音/音效
+  lip_sync: false            # 官方称「声音驱动」，未明确等同口型对齐 → 保守置 false（确认后再置真）
+  voice_consistency: 较好非确定  # 跨镜头声音一致性较好但非确定 → 旁白仍以统一TTS为一致性骨架
+  audio_models: []           # 支持音画同步的模型/区域以官方为准（wan2.6 系列、wan2.5-*-preview 北京区域）
+  note: "调研确认（2026-09-17）：阿里官方称万相2.6 支持音画同步、多镜头生成与声音驱动；wan2.5-i2v-preview 输出模态含 Audio（华北2北京），新加坡区域未明确含音频输出。启用前三点核对：①音频输出与区域相关（北京含Audio）；②本插件 params 未含音频开关，若音频需参数启用请核对官方 API 后补充到 params；③带原生音频的镜头禁止慢放，跨镜头对白一致性仍以统一TTS旁白为骨架。「声音驱动」是否等同口型对齐未明确，lip_sync 暂置 false"

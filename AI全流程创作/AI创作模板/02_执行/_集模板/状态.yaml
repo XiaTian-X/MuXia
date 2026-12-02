@@ -1,0 +1,59 @@
+# 集状态 · 模板
+# 复制为 02_执行/{第XX集}/状态.yaml。这是 agent 在该集推进工作的唯一状态写点：
+# 每完成一个批次/审查动作，更新对应字段。validate.py 会校验字段合法性与依赖完整性。
+# 状态枚举见 MANIFEST.yaml state_machine。
+
+episode:
+  id: 第XX集
+  title: （填写标题）
+  status: 待策划          # episode 状态机枚举
+  timeline:
+    created: （YYYY-MM-DD）
+    script_done: null
+    generation_done: null
+    review_passed: null
+    published: null
+
+# 镜头级状态：S2 由 agent 按 分镜.yaml shots 同步（此处为 2 镜头示例，与分镜模板一致）
+shots:
+  - id: 镜头01
+    scene: SC01
+    keyframe: {file: null, status: 待生成, review: null}      # 关键帧状态
+    video: {file: null, status: 待生成, review: null}         # 镜头视频状态
+    audio: {voice: null, status: 待生成}                      # 对白/旁白
+    adopt: null                                               # 采用的代数文件
+    attempts: []        # 生成版本历史（generate_asset 自动记录：{n 代次, platform, file, ts, ok}）
+
+  - id: 镜头02
+    scene: SC01
+    keyframe: {file: null, status: 待生成, review: null}
+    video: {file: null, status: 待生成, review: null}
+    audio: {voice: null, status: 待生成}
+    adopt: null
+
+# 批次状态：对应 任务.yaml 的批次（先音频后视频）
+batches:
+  批次一_一致性资产: {status: 待开始, note: null}
+  批次二_关键帧: {status: 待开始, note: null}
+  批次三_旁白音频: {status: 待开始, note: null}
+  批次四_镜头视频: {status: 待开始, note: null}
+
+# 审查汇总：run_gate.py 每次执行后写入（G0 策划规格 → G6 发布合规）
+gates:
+  G0: {status: 未执行, date: null, records: []}
+  G1: {status: 未执行, date: null, records: []}
+  G2: {status: 未执行, date: null, records: []}
+  G3: {status: 未执行, date: null, records: []}
+  G4: {status: 未执行, date: null, records: []}
+  G5: {status: 未执行, date: null, records: []}
+  G6: {status: 未执行, date: null, records: []}
+
+# 成本追踪：每次生成后累加（对应 03_工具/平台/平台.yaml 的成本统计）
+# by_platform: 各平台调用次数统计（generate_asset 自动记录）；total_credits 真实积分由 agent 维护
+cost:
+  total_credits: 0
+  by_batch: {}
+  by_platform: {}
+
+# 阻塞项：批次停滞时记录原因（如「等 CH001 重生成」），解除后清空
+blockers: []

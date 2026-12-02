@@ -1,0 +1,31 @@
+# 提示词库 · 角色
+# agent 在 S3 阶段读取：gen_prompt.py 从 01_内容/角色/{角色}.yaml 取固定描述模板，此处存通用结构与积累。
+
+# 通用角色提示词模板
+character_prompt_template:
+  zh: （角色描述）, （风格）, （光照）, （构图）, （背景）, 质量词
+  en: （character description）, （style）, （lighting）, （composition）, （background）, quality tags
+
+# 品牌禁令（红线 R2 的提示词落点）：所有角色/场景提示词必须包含
+brand_ban_words:
+  zh: 无品牌logo, 无商标, 无文字标识
+  en: no brand logos, no trademarks, no text labels
+
+# 一致性方案（与角色卡 consistency 对应）
+consistency_methods:
+  - name: 固定描述模板
+    desc: 角色卡 appearance 逐字复用，所有平台不改写
+  - name: 参考图锚定
+    desc: 用角色参考图做图生图，权重 0.6 左右需实测
+  - name: LoRA/固定seed
+    desc: 仅本地 ComfyUI；seed 记入生成记录
+
+# 有效关键词积累
+effective_keywords:
+  style: [cinematic, soft lighting, warm tones, cool tones]
+  composition: [close-up, medium shot, full body, profile view]
+  expression: [neutral, slight smile, thoughtful]
+
+# 测试记录
+test_log:
+  - {date: null, purpose: null, prompt: null, model: null, result: null, note: null}
