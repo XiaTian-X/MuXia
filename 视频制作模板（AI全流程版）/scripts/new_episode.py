@@ -11,6 +11,8 @@ new_episode.py — 新建一集
 """
 import os, sys, shutil, argparse, re
 
+from _common import create_episode_dirs
+
 # 工具层定位：脚本位于 <模板>/scripts/，模板根 = scripts/..
 TEMPLATE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
@@ -34,7 +36,7 @@ def main():
     if not os.path.exists(tpl):
         print(f'[错误] 未找到集模板（项目或模板均无）: {tpl}')
         return 1
-    os.makedirs(ep_dir, exist_ok=True)
+    create_episode_dirs(ep_dir)
     copied = []
     for root, dirs, files in os.walk(tpl):
         rel = os.path.relpath(root, tpl)

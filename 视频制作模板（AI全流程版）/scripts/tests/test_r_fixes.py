@@ -10,6 +10,7 @@ R4 generate_asset/平台.yaml：access 用子串匹配「本平台内置」→ �
 路径自适配：SCRIPTS 由 __file__ 推导，子进程用 sys.executable。
 """
 import os, sys, subprocess, tempfile, shutil
+from pathlib import Path
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(TESTS_DIR)
@@ -117,5 +118,29 @@ assert not any(str(v).strip() == "本平台内置" for k, v in acc.items() if k 
 print("  ✅ R4 通过（P00 精确命中；P01-P03 占位式不再被误判；精确匹配谓词区分菜单串）")
 
 print()
-print("✅ R1/R2/R4 修复回归全部通过")
+# 模拟干净检出：母本只带实际文件，没有空的资产和留证目录。
+source = Path(tmp) / "template"
+for rel in ("MANIFEST.yaml", "scripts/_common.py", "scripts/init_project.py",
+            "scripts/new_episode.py", "02_执行/_集模板/状态.yaml"):
+    dst = source / rel
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(Path(TEMPLATE) / rel, dst)
+
+for mode in ("light", "standalone"):
+    project = Path(tmp) / mode
+    tools = source / "scripts"
+    init = [PY, tools / "init_project.py", project]
+    if mode == "standalone":
+        init.append("--standalone")
+        tools = project / "scripts"
+    subprocess.run(init, env=ENV, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([PY, tools / "new_episode.py", project, "第02集"], env=ENV,
+                   check=True, stdout=subprocess.DEVNULL)
+    for episode in ("第01集", "第02集"):
+        for rel in ("资产/关键帧", "资产/合成素材/背景扩展", "资产/音频", "审查/留证"):
+            folder = project / "02_执行" / episode / rel
+            assert folder.is_dir(), f"{mode}/{episode} 缺少目录：{rel}"
+    assert (project / "02_执行/第02集/状态.yaml").is_file()
+
+print("✅ R1/R2/R4 与分集目录修复回归全部通过")
 shutil.rmtree(tmp, ignore_errors=True)

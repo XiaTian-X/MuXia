@@ -430,6 +430,16 @@ def yaml_or_exit():
         print('[引导] 缺少 pyyaml → 执行: pip install pyyaml（本脚本需完整 YAML 解析，不做降级）')
         sys.exit(2)
 
+def create_episode_dirs(episode_dir):
+    """显式建好分集工作目录，兼容未保留空目录的模板副本。"""
+    for subdir in (
+        '资产/角色资产', '资产/场景资产', '资产/道具资产', '资产/关键帧',
+        '资产/镜头视频', '资产/合成素材/背景扩展', '资产/合成素材/特效元素',
+        '资产/音频', '成片', '审查/留证',
+    ):
+        os.makedirs(os.path.join(episode_dir, subdir), exist_ok=True)
+
+
 def find_episode_dir(proj, episode=None):
     """定位集目录：指定集 → 否则第一个非 _ 开头的集目录（02_执行 缺失返回 None）"""
     exec_dir = os.path.join(proj, '02_执行')

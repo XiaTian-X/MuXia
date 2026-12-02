@@ -6,8 +6,8 @@ generate_filelist.py — 从状态.yaml 生成 FFmpeg concat 列表（S4 拼接�
 动作:
   1. 读 状态.yaml shots：取 video 状态为「已通过」且文件存在的镜头
   2. 按分镜 id 顺序（镜头01、镜头02…）生成 FFmpeg concat 列表
-  3. 默认输出到集目录成片/../filelist.txt（绝对路径，跨目录安全）
-替代手写 filelist：ffmpeg -f concat -safe 0 -i filelist.txt -c copy 成片/{集}_v1.mp4
+  3. 默认将 filelist.txt 写入项目的本集目录。
+拼接与混音命令见模板 examples/04_成片与发布.md。
 """
 import os, sys, argparse
 
@@ -101,7 +101,9 @@ def main():
         for m in missing:
             print(f'  - {m}')
     print()
-    print(f'拼接命令: ffmpeg -f concat -safe 0 -i {out} -c copy 成片/{{集}}_v1.mp4')
+    print(f'拼接输入清单：{os.path.abspath(out)}')
+    print(f'拼接中间视频保存到本集目录：{os.path.join(ep, "成片", "_work", "video_concat.mp4")}')
+    print('创建工作目录及运行 FFmpeg 的命令见模板 examples/04_成片与发布.md。')
     return 0
 
 if __name__ == '__main__':

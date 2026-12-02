@@ -3,9 +3,9 @@
 """
 run_gate.py — 执行 Gate 审查（G0-G6）并写回结果
 用法:
-  python run_gate.py <项目路径> --gate G0 [--episode 第01集] [--asset 资产路径]
+  python scripts/run_gate.py <项目路径> --gate G0 [--episode 第01集] [--asset 资产路径]
       → 输出检查清单，并生成判定模板 05_审查/记录/{集}_G{gate}.yaml（result 均待填）
-  python run_gate.py <项目路径> --gate G0 --apply [--record 05_审查/记录/第01集_G0.yaml]
+  python scripts/run_gate.py <项目路径> --gate G0 --apply --reviewer human [--record 自定义判定表路径]
       → 读取已回填的判定模板，写回 02_执行/{集}/状态.yaml gates 与 05_审查/记录/{集}_gate.yaml
 动作:
   1. 读取 05_审查/gate规则.yaml 中对应 Gate 的检查项
@@ -14,7 +14,7 @@ run_gate.py — 执行 Gate 审查（G0-G6）并写回结果
   4. --apply 将判定结果写回状态.yaml gates 与审查记录（闭环）
 退出码: 0=全部通过, 1=审查执行/证据/红线校验不合格（A1红线拒agent、B1 note无证据、B4存疑拒agent、空items、记录项未覆盖规则全集、review_note空等）, 2=有返工项
 """
-import os, sys, argparse, datetime
+import os, sys, argparse, datetime, shlex
 
 def _yaml_or_exit():
     try:
@@ -102,6 +102,21 @@ def find_rules_file(proj):
     print('[错误] 未找到 gate规则.yaml（项目或模板 05_审查/ 均无）')
     return None
 
+def gate_command(args, ep_name):
+    """从模板或独立项目根运行，续用同一集、资产及判定表。"""
+    def quote(value):
+        if os.name == 'nt':  # PowerShell 单引号字面量
+            return "'" + value.replace("'", "''") + "'"
+        return shlex.quote(value)
+
+    command = f'python scripts/run_gate.py {quote(args.project)} --episode {quote(ep_name)} --gate {args.gate}'
+    if args.record:
+        command += f' --record {quote(args.record)}'
+    if args.asset:
+        command += f' --asset {quote(args.asset)}'
+    return command
+
+
 def gen_record_path(proj, ep_name, gate, record=None):
     """判定模板路径：默认 05_审查/记录/{集}_{gate}.yaml（gate 形如 G0）"""
     rec_dir = os.path.join(proj, '05_审查', '记录')
@@ -187,10 +202,10 @@ def run_checklist(proj, ep, ep_name, gate, args):
     print('  3. 填写 review_note 审查综述（审查了什么、确认了什么）')
     if human_items:
         print(f'  4. 本 Gate 含红线项 {", ".join(human_items)}（R1-R6 一票否决）→ 必须用户终审：')
-        print(f'     python run_gate.py <项目> --gate {args.gate} --apply --reviewer human')
+        print(f'     {gate_command(args, ep_name)} --apply --reviewer human')
         print('     （--reviewer agent 会被拒绝：红线项不可由 AI 自审通过）')
     else:
-        print(f'  4. 执行: python run_gate.py <项目> --gate {args.gate} --apply --reviewer agent')
+        print(f'  4. 执行: {gate_command(args, ep_name)} --apply --reviewer agent')
         print('     （审查主体可为 agent 或 human；禁止伪造判定依据或空note批量通过）')
     return 0
 
@@ -205,7 +220,7 @@ def apply_results(proj, ep, ep_name, gate, args):
     rec_path = gen_record_path(proj, ep_name, gate, args.record)
     if not os.path.exists(rec_path):
         print(f'[错误] 判定模板不存在: {rec_path}')
-        print(f'请先运行: python run_gate.py <项目> --gate {gate} 生成模板并回填 result')
+        print(f'请先运行: {gate_command(args, ep_name)} 生成模板并回填 result')
         return 1
     rec = load(rec_path)
 
@@ -229,7 +244,7 @@ def apply_results(proj, ep, ep_name, gate, args):
         if human_items:
             print(f'[错误] {gate} 含红线项 {", ".join(human_items)}（R1-R6 一票否决）→ 不可由 agent 自审通过')
             print('  红线项（水印/品牌/变形/违规/免责/发布合规）必须用户逐项查看资产后终审')
-            print(f'  改用: python run_gate.py <项目> --gate {gate} --apply --reviewer human')
+            print(f'  改用: {gate_command(args, ep_name)} --apply --reviewer human')
             return 1
 
     # B4：关键帧 vs 角色参考图 感知哈希「一致性存疑」→ 强制人审（数据驱动，向后兼容）
@@ -246,7 +261,7 @@ def apply_results(proj, ep, ep_name, gate, args):
                 print(f'[错误] B4 关键帧一致性存疑 {len(suspects)} 项: {", ".join(map(str, suspects))}')
                 print('  感知哈希粗判：关键帧与角色参考图差异偏大，人物一致性存疑 → 不可由 agent 自审通过')
                 print('  须用户逐项比对关键帧与角色参考图后终审:')
-                print(f'  改用: python run_gate.py <项目> --gate {gate} --apply --reviewer human')
+                print(f'  改用: {gate_command(args, ep_name)} --apply --reviewer human')
                 print('  （B4为粗判信号，可能因风格化/角度/景别差异误报，请人工确认）')
                 return 1
             rec['b4_consistency_suspect'] = list(suspects)
@@ -258,14 +273,14 @@ def apply_results(proj, ep, ep_name, gate, args):
     if not (rec.get('review_note') or '').strip():
         print('[错误] 审查记录 review_note 为空：必须先填写审查综述')
         print('  说明审查了哪些资产、逐项确认了什么（如：查看镜头01-08关键帧，确认人物一致/无变形/构图合理）')
-        print(f'  编辑模板后重试: python run_gate.py <项目> --gate {gate} --apply --reviewer agent')
+        print(f'  编辑模板后重试: {gate_command(args, ep_name)} --apply --reviewer {reviewer_norm}')
         return 1
 
     # 空项守卫：items 为空时 unfilled 与后续 all() 均真空为真 → 会误判「通过」。
     # 正常 run_checklist 会按规则填充 items；此处拦截被清空/规则无 items 的异常记录。
     if not rec.get('items'):
         print(f'[错误] 判定记录 items 为空：无可判定项（疑似模板被清空，或 {gate} 规则无 items）')
-        print(f'  请重跑生成判定表后逐项回填: python run_gate.py <项目> --gate {gate}')
+        print(f'  请重跑生成判定表后逐项回填: {gate_command(args, ep_name)}')
         return 1
 
     # 【A1 加固·#7b】记录项须覆盖规则全集：防止从判定记录里删掉检查项（尤其红线项）以「少审」蒙混。
@@ -283,7 +298,7 @@ def apply_results(proj, ep, ep_name, gate, args):
                 print(f'[错误] 判定记录缺少规则要求的检查项: {", ".join(missing)}')
                 if miss_human:
                     print(f'  其中含红线项（require_human）: {", ".join(miss_human)} —— 删项不能免审')
-                print(f'  请重跑生成完整判定表后逐项回填: python run_gate.py <项目> --gate {gate}')
+                print(f'  请重跑生成完整判定表后逐项回填: {gate_command(args, ep_name)}')
                 return 1
     except Exception:
         pass

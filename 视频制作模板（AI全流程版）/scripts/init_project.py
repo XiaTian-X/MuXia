@@ -3,11 +3,13 @@
 """
 init_project.py — 初始化 AI 创作项目（纯数据工作区）
 用法:
-  python init_project.py <目标项目路径> [--name 项目名] [--standalone]
+  从 视频制作模板（AI全流程版） 目录执行：
+  python scripts/init_project.py "../制作项目/示例短剧" --name "示例短剧"
+  需要项目自带脚本和规则时，在首次初始化命令末尾加 --standalone。
 动作:
   1. 创建项目目录骨架（01_内容/02_执行/03_工具/04_素材库/05_审查/记录）——只建结构，不复制模板占位文件
   2. 生成 01_内容/剧集总览/剧集总览.yaml（登记第01集，项目数据起点）
-  3. 创建第01集执行目录骨架（资产/成片 子目录）
+  3. 创建第01集执行目录骨架（资产、成片、审查/留证）
   --standalone: 额外完整复制模板（数据模板 + 工具层 + MANIFEST），项目自包含（脱离模板可运行）
 设计原则：
   - 项目 = 纯数据工作区：只含 agent 逐步生成的生产数据（剧集总览/角色卡/场景卡/剧本/分镜/任务/状态/资产/成片）
@@ -15,7 +17,9 @@ init_project.py — 初始化 AI 创作项目（纯数据工作区）
     agent 写数据时从模板读取参考（SKILL.md / MANIFEST.yaml 指引）
 退出码: 0=成功, 1=失败
 """
-import os, sys, shutil, argparse
+import os, sys, shutil, argparse, shlex
+
+from _common import create_episode_dirs
 
 # 项目目录骨架（只建目录，不放模板文件）
 PROJECT_DIRS = [
@@ -24,15 +28,10 @@ PROJECT_DIRS = [
     '04_素材库/参考图', '04_素材库/音乐', '04_素材库/音效', '04_素材库/AI资产',
     '05_审查/记录',
 ]
-# 第01集执行目录骨架
-EP01_DIRS = [
-    '资产/角色资产', '资产/场景资产', '资产/道具资产', '资产/关键帧',
-    '资产/镜头视频', '资产/合成素材/背景扩展', '资产/合成素材/特效元素', '资产/音频', '成片',
-]
 
 def main():
     ap = argparse.ArgumentParser(description='初始化 AI 创作项目（纯数据工作区）')
-    ap.add_argument('target', help='目标项目路径')
+    ap.add_argument('target', help='尚未创建的制作项目路径，例如 ../制作项目/示例短剧（从模板根运行）')
     ap.add_argument('--name', default=None, help='项目名（写入剧集总览 project.name，默认取目录名）')
     ap.add_argument('--standalone', action='store_true', help='完整复制模板（含数据模板/工具层/MANIFEST），自包含')
     args = ap.parse_args()
@@ -53,8 +52,7 @@ def main():
     # ---- 创建目录骨架 ----
     for d in PROJECT_DIRS:
         os.makedirs(os.path.join(target, d), exist_ok=True)
-    for d in EP01_DIRS:
-        os.makedirs(os.path.join(target, '02_执行', '第01集', d), exist_ok=True)
+    create_episode_dirs(os.path.join(target, '02_执行', '第01集'))
     print('[OK] 目录骨架已创建（01_内容/02_执行/03_工具/04_素材库/05_审查/记录）')
 
     # ---- 先复制模板（standalone 整体复制 / 轻量仅平台.yaml），再生成权威项目数据 ----
@@ -79,25 +77,35 @@ def main():
     _write_confirmations(target, project_name)
 
     print()
-    print('下一步（agent 执行）:')
-    print('  1. 已生成 01_内容/剧集总览/剧集总览.yaml（项目数据起点，可修改项目名/平台/画幅/预算）')
-    print('  2. 定义角色/场景/剧本：从模板参考样例创建真实数据——')
-    print('     参考 AI创作模板/01_内容/角色/角色模板.yaml → 写 01_内容/角色/{角色名}.yaml')
-    print('     参考 AI创作模板/01_内容/场景/场景模板.yaml → 写 01_内容/场景/{场景名}.yaml')
-    print('     参考 AI创作模板/01_内容/剧本/剧本模板.fountain → 写 01_内容/剧本/第01集.fountain')
-    print('  3. 分集策划：从模板 _集模板 参考创建 02_执行/第01集/ 的分镜/任务/状态')
+    print(f'制作项目目录：{target}')
+    reference_dir = target if args.standalone else template
+    print(f'模板参考文件根目录：{reference_dir}')
+    print('  1. 在制作项目中填写 01_内容/剧集总览/剧集总览.yaml 和 01_内容/确认记录.yaml。')
+    print('  2. 参照 01_内容/角色/角色模板.yaml、01_内容/场景/场景模板.yaml 和 01_内容/剧本/剧本模板.fountain，')
+    print('     将角色卡、场景卡和第01集.fountain 写到制作项目的对应目录。')
     if args.standalone:
-        print('  4. [standalone模式] 模板已复制到项目内，工具/规则/标准均可项目内调用')
+        print('  3. 独立项目已复制首集的分镜、任务和状态占位。请用真实制作数据填写，分镜确认后写入确认记录。')
+        project_arg = '.'
     else:
-        print('  4. [轻量模式] 03_工具/目录留空（平台/模型/提示词库从模板读取，不复制到项目）：')
-        print('     - 平台接入登记：模板侧 03_工具/平台插件/ 已声明能力，项目侧只需在 03_工具/平台/平台.yaml 登记选用平台')
-        print('     - 提示词库：gen_prompt 读**项目侧** 03_工具/提示词库/风格参考.yaml；轻量项目该目录留空 → 用内置默认质量词/负面词')
-        print('       如需项目专属风格，S1 参照模板样例在项目侧创建 03_工具/提示词库/风格参考.yaml（模板侧文件不被 gen_prompt 直接读取）')
-        print('     - ffmpeg命令库：模板侧 03_工具/ffmpeg命令库.yaml 直接读取')
-    print('  5. 工具统一从模板调用：')
-    print('     python AI创作模板/scripts/run_gate.py <项目> --gate G0')
-    print('     python AI创作模板/scripts/validate.py <项目> / audit_project.py <项目>')
-    print('     python AI创作模板/scripts/new_episode.py <项目> 第02集 --title 标题')
+        print('  3. 参照模板 02_执行/_集模板/，在项目的 02_执行/第01集/ 创建分镜、任务和状态。')
+        print('     03_工具/平台/平台.yaml 已复制到项目，请登记实际平台；需要专属风格时，在项目中填写')
+        print('     03_工具/提示词库/风格参考.yaml。未填写时，gen_prompt 使用内置默认词。')
+        # 生成可直接粘贴的项目参数；Windows 使用 PowerShell 的单引号字面量。
+        project_arg = ("'" + target.replace("'", "''") + "'") if os.name == 'nt' else shlex.quote(target)
+    print(f'  4. 在以下目录运行脚本：{reference_dir}')
+    if os.name == 'nt':
+        print('     Windows 示例适用于 PowerShell。')
+    if args.standalone:
+        print('     先用帮助命令确认本地工具可用：')
+        print('     python scripts/new_episode.py --help')
+        print('     刚初始化时，S0 会报告首集状态仍是占位、分镜缺少确认。填写真实数据并记录确认后再运行：')
+    else:
+        print('     可先校验轻量骨架，填写项目配置和需求确认后再复核：')
+    print(f'     python scripts/validate.py {project_arg} --stage S0')
+    print('     内容与分镜就绪后按相应阶段校验，再做审查或增集：')
+    print(f'     python scripts/run_gate.py {project_arg} --gate G0')
+    print(f'     python scripts/audit_project.py {project_arg}')
+    print(f'     python scripts/new_episode.py {project_arg} 第02集 --title "新集标题"')
     return 0
 
 def _write_overview(target, project_name):

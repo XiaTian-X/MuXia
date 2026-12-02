@@ -1,11 +1,11 @@
-# AI 创作模板 · 模板契约（MANIFEST）
+# 视频制作模板（AI全流程版）· 模板契约（MANIFEST）
 # 本文件是 agent 使用本模板的唯一入口：定义文件地图、阶段流程、依赖与验证条件。
-# 数据格式：YAML（agent 可解析）。所有路径相对于本文件所在目录（AI创作模板/）。
+# 数据格式：YAML（agent 可解析）。模板内的路径相对于本文件所在目录「视频制作模板（AI全流程版）」。生产数据的路径见 path_conventions。
 
 schema_version: 1.2   # 1.1→1.2 向后兼容增量：流程门禁加固（A1 红线项 require_human 强制用户终审 / A2 确认记录.yaml 用户确认留痕 / A3 集状态↔证据一致性防跳级 / A4 平台接入 S0 硬校验）；均为可选字段或缺文件放行，旧实例不受影响。1.0→1.1：音画对齐契约（分镜源头字段/build_timeline 决策树/语速一致性守卫/分层混音/check_av_match/平台 audio_capability）
 
 template:
-  name: AI创作模板
+  name: 视频制作模板（AI全流程版）
   purpose: 面向 AI agent 的系列短视频全流程创作模板（AI 为主，agent 驱动）
   design_principles:
     - YAML 为数据格式（配置/状态/任务）
@@ -19,8 +19,8 @@ template:
 path_conventions:
   内容层与素材库: 路径相对项目根，如 02_执行/第01集/资产/角色资产/角色A_v1_正面.png
   集内文件: 02_执行/{集}/ 下的 分镜/任务/状态 引用本集资产用相对集目录路径，如 资产/关键帧/S01_01_v1.png
-  集内文件引用外部: 需回退到项目根，如 ../01_内容/角色/角色A.yaml（相对集目录）
-  scripts: 脚本参数中的项目路径为项目根绝对/相对路径，内部解析后统一
+  集内文件引用外部: 需回退到项目根，如 ../../01_内容/角色/角色A.yaml（相对集目录）
+  scripts: 从模板目录执行脚本。项目路径可为绝对路径，也可相对于当前工作目录，如 ../制作项目/示例短剧
 
 # ============================================================
 # 一、文件地图（template_map）
@@ -44,7 +44,7 @@ stages:
       - 01_内容/确认记录.yaml（A2 用户确认留痕：需求引导/剧本/分镜/成片各段）
       - 03_工具/平台/平台.yaml（平台接入登记；轻量项目由 init_project 从模板复制默认值，已含 access 登记）
     verify:
-      - validate.py --project <项目路径> --stage S0
+      - python scripts/validate.py --project <项目路径> --stage S0
       - A4：平台接入已登记（项目侧 平台.yaml 存在则至少一个平台 access 非占位，否则 validate 报错；缺文件=轻量项目读模板，仅 warn）
       - A2：确认记录.yaml 需求引导段——剧集总览填实后须留痕（未留痕 validate 报错；缺文件=旧项目仅 warn）
 
@@ -65,7 +65,7 @@ stages:
       - 01_内容/场景/{场景}.yaml
       - 01_内容/剧本/{第XX集}.fountain
     verify:
-      - validate.py --project <项目路径> --stage S1
+      - python scripts/validate.py --project <项目路径> --stage S1
 
   - id: S2
     name: 分集策划
@@ -82,8 +82,8 @@ stages:
       - 02_执行/{第XX集}/任务.yaml
       - 02_执行/{第XX集}/状态.yaml
     verify:
-      - validate.py --project <项目路径> --stage S2
-      - run_gate.py --project <项目路径> --gate G0   # 策划规格审查（平台规格/品牌禁令/风格锚定/预算），通过后方可进入 S3（与 SKILL S2、pre_deliver G0 强制一致）
+      - python scripts/validate.py --project <项目路径> --stage S2
+      - python scripts/run_gate.py <项目路径> --gate G0   # 策划规格审查（平台规格/品牌禁令/风格锚定/预算），通过后方可进入 S3（与 SKILL S2、pre_deliver G0 强制一致）
 
   - id: S3
     name: 生成与审查（循环）
@@ -110,7 +110,7 @@ stages:
       - 02_执行/{第XX集}/质检报告.yaml（quality_check --output）
       - 05_审查/记录/{第XX集}_gate.yaml
     verify:
-      - validate.py --project <项目路径> --stage S3
+      - python scripts/validate.py --project <项目路径> --stage S3
       - 状态.yaml 中该集全部资产 status=已通过
 
   - id: S4
@@ -130,8 +130,8 @@ stages:
       - 02_执行/{第XX集}/成片/{第XX集}_v{n}.mp4
       - 02_执行/{第XX集}/成片/_work/（剪辑中间产物：filelist/concat 音轨等，可再生）
     verify:
-      - run_gate.py <项目路径> --episode {第XX集} --gate G5
-      - pre_deliver_check.py <项目路径> --episode {第XX集}
+      - python scripts/run_gate.py <项目路径> --episode {第XX集} --gate G5
+      - python scripts/pre_deliver_check.py <项目路径> --episode {第XX集}
 
   - id: S5
     name: 发布与复盘
@@ -147,7 +147,7 @@ stages:
       - 02_执行/{第XX集}/成片/成片记录.yaml  # 发布数据记入 publish_plan + post_data
       - 02_执行/{第XX集}/复盘.yaml
     verify:
-      - run_gate.py <项目路径> --episode {第XX集} --gate G6
+      - python scripts/run_gate.py <项目路径> --episode {第XX集} --gate G6
 
 # ============================================================
 # 二、Gate 依赖（前一层未通过不得进入下一层）
@@ -211,7 +211,7 @@ redlines:
 
 # ============================================================
 # 五、命名约定（AI 版命名唯一权威：本节。S 前缀语义承自人读版目录结构文档表一；
-#     该文档不在本工作区（历史副本存于旧仓库），AI 版镜头视频代次式 `S01_01_02_OK.mp4`
+#     对照文档见 ../视频制作模板（实拍版）/标准文档/单人短视频创作目录结构.md，AI 版镜头视频代次式 `S01_01_02_OK.mp4`
 #     为「场景_镜头_代次_采用」，系本模板自立口径，与本节不一致时以本节为准）
 # ============================================================
 
@@ -306,7 +306,7 @@ docs:
   历史映射: docs/历史/参考_标准文档映射.md  # 旧结构→新结构对照（存量数据迁移参考，非 agent 运行依赖）
 
 # 规范引用（agent 操作权威：本模板内置 standards/ 机器规则，直接读取，无需外部映射）
-# 人读对照版在本工作区 ../../视频制作模板（实拍版）/标准文档/（12 份，与本 standards/ 分别服务实拍与全 AI 流程）；本 Skill 体系以 standards/ 与 naming 节为准
+# 人读对照版在本工作区 ../视频制作模板（实拍版）/标准文档/（12 份，与本 standards/ 分别服务实拍与全 AI 流程）；本 Skill 体系以 standards/ 与 naming 节为准
 standards:
   视听标准: standards/视听标准.yaml           # G3/G4/G5 参数依据（帧率/电平/响度/编码）
   发布规范: standards/发布规范.yaml           # G6 依据（平台规格/合规/版权）
