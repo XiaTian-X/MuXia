@@ -1,0 +1,150 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "一次创作阶段的开场、分工和定稿记录",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id", "stage", "scope", "round", "status", "question", "deliverable",
+    "mode", "user_reply", "final_decider"
+  ],
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "actor": {"enum": ["human", "ai"]},
+    "episode": {"type": "string", "pattern": "^EP(?:0[1-9]|[1-9][0-9]{1,3})$"},
+    "singleParty": {
+      "allOf": [
+        {
+          "if": {"properties": {"mode": {"const": "human"}}},
+          "then": {"properties": {"final_decider": {"const": "human"}, "ai_work": false}}
+        },
+        {
+          "if": {"properties": {"mode": {"const": "ai"}}},
+          "then": {"properties": {"final_decider": {"const": "ai"}, "human_work": false}}
+        }
+      ]
+    },
+    "completeWork": {
+      "if": {"properties": {"mode": {"const": "collaborative"}}},
+      "then": {"required": ["human_work", "ai_work", "handoff"]}
+    }
+  },
+  "properties": {
+    "run_id": {"type": "string", "pattern": "^R[0-9]{3,}$"},
+    "stage": {"enum": ["01", "02", "03", "04", "05", "06", "07", "08", "09"]},
+    "scope": {"oneOf": [{"const": "项目"}, {"$ref": "#/$defs/episode"}]},
+    "round": {"type": "integer", "minimum": 1},
+    "status": {"enum": ["待答", "进行中", "暂缓", "已完成"]},
+    "paused_from": {"enum": ["待答", "进行中"]},
+    "question": {"$ref": "#/$defs/text"},
+    "deliverable": {"$ref": "#/$defs/text"},
+    "review_focus": {"$ref": "#/$defs/text"},
+    "mode": {"enum": [null, "human", "collaborative", "ai"]},
+    "user_reply": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/text"}]},
+    "additional_replies": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+    "revisions": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["previous", "user_reply"],
+        "properties": {
+          "user_reply": {"$ref": "#/$defs/text"},
+          "previous": {
+            "type": "object", "additionalProperties": false,
+            "allOf": [{"$ref": "#/$defs/singleParty"}, {"$ref": "#/$defs/completeWork"}],
+            "required": ["mode", "user_reply", "final_decider"],
+            "properties": {
+              "mode": {"enum": ["human", "collaborative", "ai"]},
+              "user_reply": {"$ref": "#/$defs/text"},
+              "additional_replies": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+              "human_work": {"$ref": "#/$defs/text"},
+              "ai_work": {"$ref": "#/$defs/text"},
+              "handoff": {"$ref": "#/$defs/text"},
+              "final_decider": {"$ref": "#/$defs/actor"}
+            }
+          }
+        }
+      }
+    },
+    "human_work": {"$ref": "#/$defs/text"},
+    "ai_work": {"$ref": "#/$defs/text"},
+    "handoff": {"$ref": "#/$defs/text"},
+    "final_decider": {"enum": [null, "human", "ai"]},
+    "missing_fields": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": {"enum": ["human_work", "ai_work", "final_decider", "handoff"]}
+    },
+    "decided_by": {"$ref": "#/$defs/actor"},
+    "artifact": {
+      "type": "object", "additionalProperties": false, "required": ["path", "sha256", "size_bytes"],
+      "properties": {
+        "path": {"$ref": "#/$defs/text"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "size_bytes": {"type": "integer", "minimum": 1}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"stage": {"const": "01"}}},
+      "then": {"properties": {"scope": {"const": "项目"}}},
+      "else": {"properties": {"scope": {"$ref": "#/$defs/episode"}}}
+    },
+    {
+      "if": {"properties": {"mode": {"const": null}}},
+      "then": {
+        "properties": {
+          "status": {"enum": ["待答", "暂缓"]}, "user_reply": {"type": "null"},
+          "paused_from": {"const": "待答"},
+          "final_decider": {"type": "null"}, "human_work": false, "ai_work": false,
+          "handoff": false, "additional_replies": false, "missing_fields": false, "revisions": false
+        }
+      },
+      "else": {"properties": {"user_reply": {"$ref": "#/$defs/text"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "暂缓"}}},
+      "then": {"required": ["paused_from"]},
+      "else": {"properties": {"paused_from": false}}
+    },
+    {
+      "if": {
+        "properties": {"mode": {"type": "string"}},
+        "anyOf": [
+          {"properties": {"status": {"const": "待答"}}},
+          {"required": ["paused_from"], "properties": {"paused_from": {"const": "待答"}}}
+        ]
+      },
+      "then": {
+        "required": ["missing_fields"],
+        "properties": {"mode": {"const": "collaborative"}, "revisions": false}
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {"properties": {"status": {"enum": ["进行中", "已完成"]}}},
+          {"required": ["paused_from"], "properties": {"paused_from": {"const": "进行中"}}}
+        ]
+      },
+      "then": {
+        "properties": {
+          "user_reply": {"$ref": "#/$defs/text"},
+          "mode": {"type": "string"},
+          "final_decider": {"$ref": "#/$defs/actor"},
+          "missing_fields": false
+        },
+        "$ref": "#/$defs/completeWork"
+      }
+    },
+    {"$ref": "#/$defs/singleParty"},
+    {
+      "if": {"properties": {"status": {"const": "已完成"}}},
+      "then": {
+        "required": ["artifact", "decided_by"],
+        "if": {"properties": {"final_decider": {"const": "human"}}},
+        "then": {"properties": {"decided_by": {"const": "human"}}},
+        "else": {"properties": {"decided_by": {"const": "ai"}}}
+      },
+      "else": {"properties": {"artifact": false, "decided_by": false}}
+    }
+  ]
+}

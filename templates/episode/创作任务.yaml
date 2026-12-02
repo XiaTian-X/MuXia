@@ -1,0 +1,5 @@
+# 使用时放到本集的「提示词/创作任务.yaml」。任务可先交可复制文字稿，实际素材另行登记。
+# 图像例：{id: I01, kind: image, shot_ids: [SH04], exact_text: ["东站"], target: {mode: generic}}
+# 视频例：{id: V01, kind: video, shot_ids: [SH04], references: [{role: first_frame, task: I01}], target: {mode: generic}}
+# 音乐例：{id: M01, kind: music, cue_ids: [BG01], target: {mode: generic}}
+tasks: []

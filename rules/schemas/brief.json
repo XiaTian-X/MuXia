@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["premise"],
+  "properties": {
+    "premise": {"type": "string"},
+    "audience": {"type": "string"},
+    "constraints": {"type": "array", "items": {"type": "string"}},
+    "target_duration_s": {"type": ["number", "null"], "exclusiveMinimum": 0}
+  }
+}

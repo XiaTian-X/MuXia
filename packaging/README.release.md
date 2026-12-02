@@ -1,0 +1,46 @@
+# 幕夏 MùXià 创作模板
+
+本包带有统一创作指南、空白母本、规则和本地项目工具。让创作 Agent 使用幕夏，再说出这次想交什么。例如“我只有一部手机和一间旧站房，想拿到第一集的拍摄单”。Agent 会先和你约定分工。[主 Skill](.agents/skills/muxia/SKILL.md)
+
+## 建立作品与首集
+
+在解压目录打开终端，使用 Python 3.11 或更新版本。先安装[项目依赖](pyproject.toml)，再新建作品和第 01 集。
+
+```sh
+python -m pip install .
+python scripts/muxia_cli.py init "../制作项目/我的短片"
+python scripts/muxia_cli.py episode add "../制作项目/我的短片" --episode EP01
+python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
+```
+
+开场命令保存项目级立项问题，等创作者的实际答复再开始。纯文字工作可以直接使用[创作与交接指南](.agents/skills/muxia/references/创作与交接.md)。独立专业提示词包由使用者另行提供。作品记录、原片和生成素材保存在自己的制作目录。
+
+## 从台词生成配音工单
+
+从空白起稿时可先取用剧本母本。将带台词编号的工作稿放在本集 `剧本.fountain`，用语音任务母本填写本集 `提示词/语音任务.yaml`。角色需要统一声线时，可填写作品的 `系列设定/声音卡.yaml`。[剧本母本](templates/episode/剧本.fountain) · [语音任务母本](templates/episode/语音任务.yaml) · [声音卡母本](templates/project/声音卡.yaml)
+
+取得第 04 阶段的实际答复后，用 `export` 取走人工录音台本或模型文字稿。下面假定当前轮次是 R001，本集已有任务 A01。
+
+```sh
+python scripts/muxia_cli.py export "../制作项目/我的短片" --episode EP01 --run R001 --kind voice --task A01 --json
+```
+
+由约定的定稿人选定后，可用 `voice adopt` 登记导出结果中的完整摘要。跨设备的记录包会带上已采用的语音工单及其历史版本。录音与实际合成另在素材制作阶段办理。
+
+## 分镜、后期与旧项目
+
+阶段 03 导出故事顺序的分镜表，阶段 04 导出现场顺序的拍摄单。纸面改动可以按镜头或台词编号登记，再交对应阶段的定稿人合入。图像、视频与音乐任务使用同一份分集任务表，语音使用独立台本。本地入口为 `export --kind storyboard`、`export --kind shooting` 和 `export --kind creative`。[创作任务母本](templates/episode/创作任务.yaml)
+
+已有实际素材时，可用 `media register` 登记文件，用 `media select` 选用镜次。第 06 阶段先 `edit handoff`、后 `edit receive` 交接剪辑表，再用 `edit render` 生成粗剪。媒体功能需要 FFprobe、FFmpeg，粗剪使用 H.264 与 AAC。第 07 阶段登记实际导出版的审查依据，第 08 阶段可准备离线渠道材料。各命令所需参数见 `python scripts/muxia_cli.py --help` 及子命令的帮助。[现场、剪辑与交付](.agents/skills/muxia/references/现场剪辑与交付.md)
+
+两套 v1 模板可从官方固定版本取得。[v1.0.0 发行附件](https://github.com/XiaTian-X/MuXia/releases/tag/v1.0.0)
+
+已有 v1 作品时，先运行 `python scripts/muxia_cli.py migrate plan 旧作品路径 新作品路径` 查看映射与冲突，再用同样的路径执行 `migrate apply`。人工制作、模型制作和后期都沿用同一份新作品记录。
+
+## 带走制作记录
+
+在解压目录运行 `python scripts/muxia_cli.py record pack "../制作项目/我的短片" --json`。返回的 `data.path` 相对作品根目录。将记录包交给另一台电脑后，用下列命令恢复到新目录，把最后的示例路径换成收到的 ZIP。
+
+```sh
+python scripts/muxia_cli.py record restore "../制作项目/我的短片续作" --archive "../收到的文件/作品记录.zip"
+```

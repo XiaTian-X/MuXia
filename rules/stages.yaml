@@ -1,0 +1,45 @@
+'01':
+  name: 立项与系列设定
+  scope: project
+  deliverable: 立项稿
+  question: 这次要定作品的方向和可用条件，交一份立项稿。你想自己定、一起商量，还是交给 AI 独立定稿？
+'02':
+  name: 剧本
+  scope: episode
+  deliverable: 本集剧本
+  question: 这一步要交一份可朗读的本集剧本。你想自己写、分工写，还是由 AI 写完并定稿？
+'03':
+  name: 分镜与制作安排
+  scope: episode
+  deliverable: 分镜表
+  question: 这一步要把剧本拆成镜头，定下每镜怎么取得。你想自己拆、一起排，还是由 AI 安排并定稿？
+'04':
+  name: 拍摄单与提示词
+  scope: episode
+  deliverable: 拍摄单、录音台本或提示词
+  question: 这一步你想拿到拍摄单、录音台本，还是给模型的提示词？你想自己写、分项合作，还是由 AI 独立完成？
+'05':
+  name: 素材制作与回收
+  scope: episode
+  deliverable: 素材回收清单
+  question: 这一步要取得并登记实际素材。你想自己制作、按镜头或声轨分工，还是由 AI 在可用工具和授权范围内处理？
+'06':
+  name: 选材与剪辑
+  scope: episode
+  deliverable: 剪辑表或成片候选
+  question: 这一步要选用素材并交剪辑表或成片候选。你想自己剪、和 AI 分工，还是交给 AI 独立完成？
+'07':
+  name: 审查与交付
+  scope: episode
+  deliverable: 指定交付版本的审查结论
+  question: 这一步要核对本次交付的版本并登记结论。你想自己审、分项审，还是让 AI 对可读取的材料独立审查？
+'08':
+  name: 发布
+  scope: episode
+  deliverable: 待发布材料或平台发布记录
+  question: 这一步要准备发布材料或登记实际发布结果。你想自己办、一起分工，还是委托 AI？实际发布渠道和操作授权另按本次约定核对。
+'09':
+  name: 复盘与续作
+  scope: episode
+  deliverable: 复盘记录
+  question: 这一步要从本集的制作记录提炼可复用的经验。你想自己写、一起复盘，还是由 AI 独立整理？

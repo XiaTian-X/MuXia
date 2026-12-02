@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "timebase": {
+      "const": "ms"
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "stream": {
+            "enum": [
+              "video",
+              "audio",
+              "image"
+            ]
+          },
+          "source_in_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_out_ms": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "timeline_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "track": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "selection": {
+            "enum": [
+              "picture",
+              "sound"
+            ]
+          },
+          "object": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "version",
+          "stream",
+          "source_in_ms",
+          "source_out_ms",
+          "timeline_ms",
+          "track"
+        ]
+      }
+    }
+  },
+  "required": [
+    "timebase",
+    "placements"
+  ]
+}

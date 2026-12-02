@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project_id", "episode", "events"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "project_id": {"$ref": "#/$defs/text"},
+    "episode": {"type": "string", "pattern": "^EP(?:0[1-9]|[1-9][0-9]{1,3})$"},
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "run", "decided_by", "type"],
+        "properties": {
+          "id": {"$ref": "#/$defs/sha256"},
+          "run": {"type": "string", "pattern": "^R[0-9]{3,}$"},
+          "decided_by": {"$ref": "#/$defs/actor"},
+          "type": {"enum": ["review", "package", "publication", "retrospective"]}
+        },
+        "oneOf": [
+          {"$ref": "#/$defs/review"},
+          {"$ref": "#/$defs/package"},
+          {"$ref": "#/$defs/publication"},
+          {"$ref": "#/$defs/retrospective"}
+        ],
+        "unevaluatedProperties": false
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "size_bytes"],
+      "properties": {
+        "path": {"$ref": "#/$defs/text"},
+        "sha256": {"$ref": "#/$defs/sha256"},
+        "size_bytes": {"$ref": "#/$defs/positive"}
+      }
+    },
+    "technical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["container", "duration_ms", "video_codec", "width", "height", "fps", "decoded"],
+      "properties": {
+        "container": {"$ref": "#/$defs/text"},
+        "duration_ms": {"$ref": "#/$defs/positive"},
+        "video_codec": {"$ref": "#/$defs/text"},
+        "width": {"$ref": "#/$defs/positive"},
+        "height": {"$ref": "#/$defs/positive"},
+        "fps": {"$ref": "#/$defs/text"},
+        "audio_codec": {"$ref": "#/$defs/text"},
+        "channels": {"$ref": "#/$defs/positive"},
+        "sample_rate": {"$ref": "#/$defs/positive"},
+        "decoded": {"const": true},
+        "video_duration_ms": {"$ref": "#/$defs/positive"},
+        "audio_duration_ms": {"$ref": "#/$defs/positive"}
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "type",
+        "version",
+        "candidate",
+        "source",
+        "technical",
+        "reviewer",
+        "verdict",
+        "picture_evidence",
+        "sound_evidence",
+        "silent"
+      ],
+      "properties": {
+        "previous_review": {"$ref": "#/$defs/sha256"},
+        "type": {"const": "review"},
+        "version": {"$ref": "#/$defs/text"},
+        "candidate": {"$ref": "#/$defs/file"},
+        "source": {"enum": ["manual", "roughcut"]},
+        "edit_sha256": {"$ref": "#/$defs/sha256"},
+        "edit_note": {"$ref": "#/$defs/text"},
+        "technical": {"$ref": "#/$defs/technical"},
+        "reviewer": {"$ref": "#/$defs/actor"},
+        "reviewer_name": {"$ref": "#/$defs/text"},
+        "verdict": {"enum": ["approve", "revise", "pending"]},
+        "picture_evidence": {"$ref": "#/$defs/text"},
+        "sound_evidence": {"$ref": "#/$defs/text"},
+        "silent": {"type": "boolean"},
+        "binding": {"enum": ["independent", "handoff", "roughcut"]},
+        "handoff": {"$ref": "#/$defs/file"}
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "type",
+        "review_id",
+        "channel",
+        "title",
+        "description",
+        "rights_required",
+        "status",
+        "version",
+        "movie_sha256",
+        "movie_file"
+      ],
+      "properties": {
+        "type": {"const": "package"},
+        "review_id": {"$ref": "#/$defs/sha256"},
+        "channel": {"$ref": "#/$defs/text"},
+        "title": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "cover": {"$ref": "#/$defs/file"},
+        "required_signer": {"$ref": "#/$defs/text"},
+        "signoff": {"$ref": "#/$defs/text"},
+        "rights_required": {"type": "boolean"},
+        "rights_evidence": {"$ref": "#/$defs/text"},
+        "status": {"enum": ["ready", "awaiting_clearance"]},
+        "version": {"$ref": "#/$defs/text"},
+        "movie_sha256": {"$ref": "#/$defs/sha256"},
+        "movie_file": {"$ref": "#/$defs/text"},
+        "binding": {"enum": ["independent", "handoff", "roughcut"]}
+      }
+    },
+    "publication": {
+      "type": "object",
+      "required": ["type", "package_id", "channel_receipt"],
+      "properties": {
+        "type": {"const": "publication"},
+        "package_id": {"$ref": "#/$defs/sha256"},
+        "channel_receipt": {"$ref": "#/$defs/text"}
+      }
+    },
+    "retrospective": {
+      "type": "object",
+      "required": ["type", "publication_id", "source", "observation", "next_step"],
+      "properties": {
+        "type": {"const": "retrospective"},
+        "publication_id": {"$ref": "#/$defs/sha256"},
+        "source": {"$ref": "#/$defs/text"},
+        "observation": {"$ref": "#/$defs/text"},
+        "next_step": {"$ref": "#/$defs/text"}
+      }
+    },
+    "actor": {"enum": ["human", "ai"]},
+    "positive": {"type": "integer", "minimum": 1}
+  }
+}

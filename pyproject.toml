@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muxia"
+version = "2.0.0.dev0"
+description = "幕夏 MùXià 分阶段视频创作模板与项目工具"
+requires-python = ">=3.11"
+dependencies = ["PyYAML>=6", "jsonschema>=4.18", "referencing>=0.30"]
+
+[project.optional-dependencies]
+dev = ["Pillow>=10"]
+
+[tool.setuptools.packages.find]
+where = ["src"]

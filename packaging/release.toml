@@ -1,0 +1,63 @@
+# Paths are literal files, relative to the source root. No directory expansion.
+[shared]
+skill_files = [
+  "SKILL.md",
+  "agents/openai.yaml",
+  "references/创作与交接.md",
+  "references/现场剪辑与交付.md",
+]
+resources = [
+  "templates/project/项目.yaml",
+  "templates/project/立项稿.yaml",
+  "templates/project/声音卡.yaml",
+  "templates/project/系列设定.yaml",
+  "templates/episode/制作记录.yaml",
+  "templates/episode/剧本.fountain",
+  "templates/episode/分镜.yaml",
+  "templates/episode/语音任务.yaml",
+  "templates/episode/创作任务.yaml",
+  "templates/episode/素材索引.yaml",
+  "templates/episode/剪辑.yaml",
+  "templates/views/立项工作单.md",
+  "templates/views/拍摄单.md",
+  "templates/views/分镜表.md",
+  "rules/stages.yaml",
+  "rules/reviews.yaml",
+  "rules/schemas/project.json",
+  "rules/schemas/episode.json",
+  "rules/schemas/stages.schema.json",
+  "rules/schemas/brief.json",
+  "rules/schemas/storyboard.json",
+  "rules/schemas/voice-cards.json",
+  "rules/schemas/voice-tasks.json",
+  "rules/schemas/creative-tasks.json",
+  "rules/schemas/series.json",
+  "rules/schemas/media.json",
+  "rules/schemas/edit.json",
+  "rules/schemas/delivery.json",
+  "rules/schemas/jobs.json",
+]
+
+[public]
+readme = "packaging/README.release.md"
+files = [
+  "pyproject.toml",
+  "scripts/muxia_cli.py",
+  "src/muxia/__init__.py",
+  "src/muxia/cli.py",
+  "src/muxia/storage.py",
+  "src/muxia/project.py",
+  "src/muxia/record_pack.py",
+  "src/muxia/stages.py",
+  "src/muxia/views.py",
+  "src/muxia/screenplay.py",
+  "src/muxia/prompts.py",
+  "src/muxia/creative.py",
+  "src/muxia/field_notes.py",
+  "src/muxia/media.py",
+  "src/muxia/render.py",
+  "src/muxia/speech.py",
+  "src/muxia/delivery.py",
+  "src/muxia/jobs.py",
+  "src/muxia/legacy.py",
+]

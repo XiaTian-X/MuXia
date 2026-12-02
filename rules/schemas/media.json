@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "path": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "source": {
+            "enum": [
+              "capture",
+              "recording",
+              "generated",
+              "library",
+              "composite"
+            ]
+          },
+          "streams": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "video",
+                "audio",
+                "image"
+              ]
+            }
+          },
+          "duration_ms": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "shot": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "cue": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "notes": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "streams_ms": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "video": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "audio": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "origin": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "task",
+              "sha256"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "voice",
+                  "image",
+                  "video",
+                  "music"
+                ]
+              },
+              "task": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            }
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "path",
+          "source",
+          "sha256",
+          "size_bytes",
+          "streams"
+        ]
+      }
+    },
+    "selections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "role": {
+            "enum": [
+              "picture",
+              "sound"
+            ]
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          }
+        },
+        "required": [
+          "object",
+          "role",
+          "asset",
+          "version"
+        ]
+      }
+    },
+    "selection_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "object": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "role": {
+            "enum": [
+              "picture",
+              "sound"
+            ]
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "run_id": {
+            "type": "string",
+            "pattern": "^R[0-9]{3,}$"
+          },
+          "decided_by": {
+            "enum": [
+              "human",
+              "ai"
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "role",
+          "asset",
+          "version",
+          "run_id",
+          "decided_by"
+        ]
+      }
+    }
+  },
+  "required": [
+    "assets",
+    "selections"
+  ]
+}

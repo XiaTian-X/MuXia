@@ -1,0 +1,4 @@
+# 在本集「提示词/语音任务.yaml」登记委托的对象，一项可按顺序引用多句。
+# 示例条目：{id: A01, target: {mode: manual}, lines: [{line: L017, performance: 放轻声音}]}
+# manual 供演员录音，generic 用于明确选择的通用稿，platform 用于指定入口。
+tasks: []

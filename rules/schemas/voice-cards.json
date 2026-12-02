@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["voices"], "additionalProperties": false,
+  "properties": {
+    "voices": {
+      "type": "object",
+      "propertyNames": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+      "additionalProperties": {
+        "type": "object", "required": ["description"], "additionalProperties": false,
+        "properties": {
+          "description": {"type": "string", "pattern": "\\S"},
+          "language": {"type": "string", "pattern": "\\S"}
+        }
+      }
+    }
+  }
+}

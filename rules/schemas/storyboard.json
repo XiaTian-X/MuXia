@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["shots"],
+  "properties": {
+    "episode": {"type": "string", "pattern": "^EP(?:0[1-9]|[1-9][0-9]{1,3})$"},
+    "shots": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "scene", "picture"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"},
+          "scene": {"type": "string", "minLength": 1},
+          "picture": {
+            "type": "object", "required": ["method", "intent"],
+            "properties": {
+              "method": {"enum": ["capture", "generate", "existing", "composite"]},
+              "intent": {"type": "string", "minLength": 1},
+              "references": {
+                "type": "array",
+                "items": {
+                  "type": "object", "required": ["role", "asset"],
+                  "properties": {"role": {"type": "string"}, "asset": {"type": "string"}, "version": {"type": "string"}}
+                }
+              }
+            }
+          },
+          "planned_duration_s": {"type": "number", "exclusiveMinimum": 0},
+          "transition_in": {
+            "type": "object", "required": ["from", "kind"],
+            "properties": {"from": {"type": "string"}, "kind": {"type": "string"}}
+          },
+          "shoot_order": {"type": "integer", "minimum": 1},
+          "camera": {"type": "string"},
+          "sound": {"type": "string"},
+          "check": {"type": "string"},
+          "line_ids": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+        }
+      }
+    },
+    "sound_cues": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["id", "kind", "source"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "kind": {"type": "string", "minLength": 1},
+          "source": {"type": "string", "minLength": 1},
+          "intent": {"type": "string"},
+          "line": {"type": "string"},
+          "line_ids": {"type": "array", "minItems": 1, "uniqueItems": true,
+                       "items": {"type": "string", "minLength": 1}},
+          "owner": {"enum": ["audio", "music", "video"]},
+          "start": {
+            "type": "object", "required": ["shot", "offset_s"],
+            "properties": {"shot": {"type": "string"}, "offset_s": {"type": "number", "minimum": 0}}
+          },
+          "span": {
+            "type": "object", "required": ["from_shot", "through_shot"],
+            "properties": {"from_shot": {"type": "string"}, "through_shot": {"type": "string"}}
+          }
+        },
+        "not": {"required": ["line", "line_ids"]}
+      }
+    }
+  }
+}

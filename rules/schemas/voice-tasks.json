@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["tasks"], "additionalProperties": false,
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+    "text": {"type": "string", "pattern": "\\S"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "target": {
+      "type": "object", "required": ["mode"], "additionalProperties": false,
+      "properties": {
+        "mode": {"enum": ["manual", "generic", "platform"]},
+        "platform": {"$ref": "#/$defs/text"}, "model": {"$ref": "#/$defs/text"}, "entry": {"$ref": "#/$defs/text"},
+        "prepared_text": {"$ref": "#/$defs/text"}, "verified_against": {"$ref": "#/$defs/text"},
+        "basis_sha256": {"$ref": "#/$defs/sha256"}
+      },
+      "if": {"properties": {"mode": {"const": "platform"}}},
+      "then": {"required": ["platform", "model", "entry"]},
+      "else": {"maxProperties": 1},
+      "dependentRequired": {
+        "prepared_text": ["verified_against"],
+        "verified_against": ["prepared_text"], "basis_sha256": ["prepared_text", "verified_against"]
+      }
+    },
+    "reference": {
+      "type": "object", "required": ["purpose", "status"], "additionalProperties": false,
+      "properties": {
+        "purpose": {"$ref": "#/$defs/text"}, "status": {"enum": ["pending", "available"]},
+        "asset": {"$ref": "#/$defs/id"}, "version": {"type":"string", "pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"}
+      },
+      "if": {"properties": {"status": {"const": "available"}}},
+      "then": {"required": ["asset", "version"]}
+    },
+    "provider": {
+      "type": "object", "required": ["name", "sha256", "resources"], "additionalProperties": false,
+      "properties": {
+        "name": {"const": "craft-audio-prompts"}, "sha256": {"$ref": "#/$defs/sha256"},
+        "resources": {
+          "type": "array", "minItems": 2, "uniqueItems": true,
+          "contains": {"const": "SKILL.md"},
+          "items": {"type": "string", "pattern": "^(SKILL\\.md|references/[A-Za-z0-9_-]+\\.md)$"}
+        }
+      }
+    }
+  },
+  "properties": {
+    "tasks": {
+      "type": "array", "items": {
+        "type": "object", "required": ["id", "target"], "additionalProperties": false,
+        "properties": {
+          "id": {"$ref":"#/$defs/id"}, "target": {"$ref":"#/$defs/target"},
+          "lines": {"type": "array", "items": {
+            "type": "object", "required": ["line"], "additionalProperties": false,
+            "properties": {
+              "line": {"type": "string", "pattern":"^[\\w-]+$"}, "voice": {"$ref":"#/$defs/id"},
+              "performance": {"$ref":"#/$defs/text"}
+            }
+          }},
+          "cue_ids": {"type":"array", "uniqueItems":true, "items":{"$ref":"#/$defs/text"}},
+          "language": {"$ref":"#/$defs/text"}, "anchor": {"$ref":"#/$defs/text"},
+          "reference": {"$ref":"#/$defs/reference"}, "provider": {"$ref":"#/$defs/provider"},
+          "settings": {"type":"array", "items":{"$ref":"#/$defs/text"}}
+        },
+        "anyOf": [
+          {"required": ["lines"], "properties":{"lines":{"minItems":1}}},
+          {"required": ["cue_ids"], "properties":{"cue_ids":{"minItems":1}}}
+        ]
+      }
+    }
+  }
+}

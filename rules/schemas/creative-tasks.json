@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "required": ["tasks"], "additionalProperties": false,
+  "$defs": {
+    "id": {"$ref": "voice-tasks.json#/$defs/id"},
+    "text": {"$ref": "voice-tasks.json#/$defs/text"},
+    "ids": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+    "reference": {
+      "type": "object", "additionalProperties": false, "required": ["role"],
+      "properties": {
+        "role": {"$ref": "#/$defs/text"}, "task": {"$ref": "#/$defs/id"}, "sha256": {"$ref": "voice-tasks.json#/$defs/sha256"},
+        "asset": {"$ref": "#/$defs/id"}, "version": {"type":"string", "pattern":"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"},
+        "status": {"enum": ["planned", "registered"]}
+      },
+      "oneOf": [
+        {"required": ["task"], "properties": {"asset": false, "version": false, "status": false}},
+        {"required": ["asset", "status"], "properties": {"task": false, "sha256": false},
+         "if": {"properties": {"status": {"const": "registered"}}}, "then": {"required": ["version"]}}
+      ]
+    },
+    "provider": {
+      "type": "object", "required": ["name", "sha256", "resources"], "additionalProperties": false,
+      "properties": {
+        "name": {"enum":["craft-image-prompts","craft-video-prompts","craft-music-prompts"]},
+        "sha256": {"$ref":"voice-tasks.json#/$defs/sha256"},
+        "resources": {"$ref":"voice-tasks.json#/$defs/provider/properties/resources"}
+      }
+    }
+  },
+  "properties": {
+    "tasks": {
+      "type": "array", "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "kind", "target"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"}, "kind": {"enum":["image","video","music"]},
+          "target": {"allOf": [{"$ref":"voice-tasks.json#/$defs/target"}, {"properties":{"mode":{"enum":["generic","platform"]}}}]},
+          "purpose": {"$ref": "#/$defs/text"}, "brief": {"$ref": "#/$defs/text"}, "prompt_text": {"$ref": "#/$defs/text"},
+          "shot_ids": {"$ref":"#/$defs/ids"}, "cue_ids": {"$ref":"#/$defs/ids"},
+          "exact_text": {"type":"array", "items":{"$ref":"#/$defs/text"}},
+          "references": {"type":"array", "items":{"$ref":"#/$defs/reference"}},
+          "series_refs": {"type":"array", "uniqueItems":true, "items":{
+            "type":"object","additionalProperties":false,"required":["group","id"],
+            "properties":{"group":{"enum":["characters","world","facts"]},"id":{"$ref":"#/$defs/id"}}
+          }},
+          "settings": {"type":"array", "items":{"$ref":"#/$defs/text"}},
+          "provider": {"$ref":"#/$defs/provider"}
+        },
+        "allOf": [
+          {"if":{"properties":{"kind":{"const":"image"}}}, "then":{"properties":{"cue_ids":false}}},
+          {"if":{"properties":{"kind":{"const":"music"}}}, "then":{"required":["cue_ids"],"properties":{"shot_ids":false,"exact_text":false}}},
+          {"if":{"properties":{"kind":{"enum":["image","video"]}}}, "then":{"anyOf":[{"required":["shot_ids"]},{"required":["brief"]},{"required":["prompt_text"]}]}},
+          {"if":{"properties":{"target":{"properties":{"mode":{"const":"platform"}}}}},"then":{"properties":{"prompt_text":false}}}
+        ]
+      }
+    }
+  }
+}
