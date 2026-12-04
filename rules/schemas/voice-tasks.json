@@ -6,6 +6,11 @@
     "text": {"type": "string", "pattern": "\\S"},
     "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "target": {
+      "$ref": "#/$defs/targetFields",
+      "if": {"properties": {"mode": {"const": "platform"}}},
+      "then": {"required": ["model"]}
+    },
+    "targetFields": {
       "type": "object", "required": ["mode"], "additionalProperties": false,
       "properties": {
         "mode": {"enum": ["manual", "generic", "platform"]},
@@ -14,7 +19,7 @@
         "basis_sha256": {"$ref": "#/$defs/sha256"}
       },
       "if": {"properties": {"mode": {"const": "platform"}}},
-      "then": {"required": ["platform", "model", "entry"]},
+      "then": {"required": ["platform", "entry"]},
       "else": {"maxProperties": 1},
       "dependentRequired": {
         "prepared_text": ["verified_against"],
@@ -47,7 +52,7 @@
       "type": "array", "items": {
         "type": "object", "required": ["id", "target"], "additionalProperties": false,
         "properties": {
-          "id": {"$ref":"#/$defs/id"}, "target": {"$ref":"#/$defs/target"},
+          "id": {"$ref":"#/$defs/id"}, "target": {"type":"object"},
           "lines": {"type": "array", "items": {
             "type": "object", "required": ["line"], "additionalProperties": false,
             "properties": {
@@ -58,8 +63,24 @@
           "cue_ids": {"type":"array", "uniqueItems":true, "items":{"$ref":"#/$defs/text"}},
           "language": {"$ref":"#/$defs/text"}, "anchor": {"$ref":"#/$defs/text"},
           "reference": {"$ref":"#/$defs/reference"}, "provider": {"$ref":"#/$defs/provider"},
-          "settings": {"type":"array", "items":{"$ref":"#/$defs/text"}}
+          "settings": {"type":"array", "items":{"$ref":"#/$defs/text"}},
+          "parameters": {"$ref":"model-parameters.json"}
         },
+        "if": {
+          "required": ["lines"],
+          "properties": {
+            "lines": {"minItems": 1},
+            "target": {
+              "required": ["platform", "entry"],
+              "properties": {
+                "platform": {"pattern": "^([Gg][Rr][Oo][Kk]|[Xx][Aa][Ii])( [Tt][Tt][Ss])?$"},
+                "entry": {"enum": ["https://api.x.ai/v1/tts", "POST https://api.x.ai/v1/tts", "wss://api.x.ai/v1/tts"]}
+              }
+            }
+          }
+        },
+        "then": {"properties": {"target": {"$ref": "#/$defs/targetFields"}}},
+        "else": {"properties": {"target": {"$ref": "#/$defs/target"}}},
         "anyOf": [
           {"required": ["lines"], "properties":{"lines":{"minItems":1}}},
           {"required": ["cue_ids"], "properties":{"cue_ids":{"minItems":1}}}

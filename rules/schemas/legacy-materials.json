@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type":"object","additionalProperties":false,
+  "required":["schema_version","format","scope","documents"],
+  "properties":{
+    "schema_version":{"const":1},"format":{"enum":["live","ai"]},
+    "scope":{"type":"string","pattern":"^(项目|EP[0-9]+)$"},
+    "documents":{"type":"array","items":{"type":"object","additionalProperties":false,
+      "required":["category","source","source_sha256","items"],
+      "properties":{
+        "category":{"enum":["project","overview","outline","relations","summaries","character","location","world","props","cost","titles","synopsis","plan","log","recording","voice","narration","edit","review","delivery","retro","checklist","assets","state","story","tasks","confirmation"]},
+        "source":{"type":"string","minLength":1},"source_sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+        "items":{"type":"array","minItems":1,"items":{"type":"object","additionalProperties":false,
+          "required":["locator","section","original","status"],
+          "properties":{"locator":{"type":"string","minLength":1},"section":{"type":"string"},
+            "original":{"type":"string","minLength":1},"status":{"enum":["reference","pending","mapped"]},
+            "reason":{"type":"string","minLength":1},"target":{"type":"string","minLength":1},
+            "fields":{"type":"object","additionalProperties":{"type":"string"}},
+            "timing":{"type":"object","minProperties":1,"additionalProperties":false,"properties":{
+              "source_in_ms":{"type":"integer","minimum":0},"source_out_ms":{"type":"integer","minimum":0},
+              "timeline_ms":{"type":"integer","minimum":0},"timeline_out_ms":{"type":"integer","minimum":0},
+              "sync_offset_ms":{"type":"integer"}
+            }}
+          },
+          "allOf":[{"if":{"properties":{"status":{"const":"pending"}}},"then":{"required":["reason"]}},
+                   {"if":{"properties":{"status":{"const":"mapped"}}},"then":{"required":["target"]}}]
+        }}
+      }
+    }}
+  }
+}

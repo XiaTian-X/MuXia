@@ -2,9 +2,43 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
+  "$defs": {
+    "id": {"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+    "digest": {"type":"string","pattern":"^[0-9a-f]{64}$"}
+  },
   "properties": {
+    "timing_receipt": {
+      "type":"object","additionalProperties":false,
+      "required":["operation","run_id","decided_by","preview_sha256","content_sha256"],
+      "properties":{
+        "operation":{"enum":["draft","retime"]},
+        "run_id":{"type":"string","pattern":"^R[0-9]{3,}$"},
+        "decided_by":{"enum":["human","ai"]},
+        "preview_sha256":{"$ref":"#/$defs/digest"},
+        "content_sha256":{"$ref":"#/$defs/digest"},
+        "placement":{"$ref":"#/$defs/id"},
+        "duration_ms":{"type":"integer","minimum":1}
+      },
+      "if":{"properties":{"operation":{"const":"retime"}}},
+      "then":{"required":["placement","duration_ms"]},
+      "else":{"properties":{"placement":false,"duration_ms":false}}
+    },
     "timebase": {
       "const": "ms"
+    },
+    "subtitles": {
+      "type": "array", "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "line", "start_ms", "end_ms"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+          "line": {"type": "string", "pattern": "^[\\w-]+$"},
+          "start_ms": {"type": "integer", "minimum": 0}, "end_ms": {"type": "integer", "minimum": 1},
+          "text_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "placement": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+          "placement_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        },
+        "dependentRequired": {"placement_sha256": ["placement"]}
+      }
     },
     "placements": {
       "type": "array",
@@ -43,6 +77,15 @@
             "type": "integer",
             "minimum": 0
           },
+          "timing": {
+            "type":"object",
+            "oneOf":[
+              {"required":["fixed"],"properties":{"fixed":{"const":true}},"additionalProperties":false},
+              {"required":["after"],"properties":{"after":{"$ref":"#/$defs/id"}},"additionalProperties":false},
+              {"required":["align"],"properties":{"align":{"$ref":"#/$defs/id"},"through":{"$ref":"#/$defs/id"}},"additionalProperties":false}
+            ]
+          },
+          "legacy": {"$ref":"legacy-link.json"},
           "track": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
@@ -52,6 +95,10 @@
               "picture",
               "sound"
             ]
+          },
+          "sync_to": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
           },
           "object": {
             "type": "string",

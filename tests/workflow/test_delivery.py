@@ -190,6 +190,76 @@ class DeliveryWorkflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             delivery.retrospect(self.root, "EP01", self.nine, "f" * 64, "内部摘录", "实际观察", "试一次", "human")
 
+    def mock_review(self, **changes):
+        self.file.write_bytes(b'fictional movie')
+        info = dict(container='mp4', duration_ms=1000, video_codec='h264', width=16, height=16,
+                    fps='25', decoded=True)
+        with patch.object(delivery, '_technical', return_value=info):
+            return self.observe(silent=True, **changes)
+
+    def test_latest_review_by_bytes_and_package_reapproval(self):
+        first = self.mock_review(verdict='revise')
+        renamed = self.relative.replace('成片.mp4', '已核.mp4')
+        (self.root / renamed).write_bytes(self.file.read_bytes())
+        approved = self.mock_review(version='v2', path=renamed)
+        self.assertEqual(approved['previous_review'], first['id'])
+        self.assertEqual(delivery.check(self.root, 'EP01'), [])
+        with self.assertRaisesRegex(ValueError, '最近一次'):
+            stages.finish_stage(self.root,self.seven,first['path'],'EP01','human')
+        package = self.prepare(approved['id'])
+        renewed = self.mock_review(version='v2', path=renamed, picture_evidence='复核末帧')
+        problems = delivery.check(self.root, 'EP01')
+        self.assertEqual([p['path'] for p in problems], [package['path']])
+        self.prepare(renewed['id'], required_signer='甲')
+        self.assertIn('签核', str(delivery.check(self.root, 'EP01')))
+        self.prepare(renewed['id'], signoff='甲的签核记录')
+        self.assertEqual(delivery.check(self.root, 'EP01'), [])
+
+    def test_can_finish_waiting_material_but_not_previously_ready_package(self):
+        review = self.mock_review()
+        ready = self.prepare(review['id'])
+        waiting = self.prepare(review['id'], rights_required=True)
+        with self.assertRaisesRegex(ValueError, '权利'):
+            stages.finish_stage(self.root,self.eight,ready['path'],'EP01','human')
+        stages.finish_stage(self.root,self.eight,waiting['path'],'EP01','human')
+
+    def test_retrospective_interrupted_lesson_requires_recovery_preserving_original(self):
+        review = self.mock_review()
+        series = self.root / '系列设定/系列设定.yaml'
+        series.parent.mkdir(exist_ok=True)
+        raw = b'# handwritten\ncharacters: {}\nworld: {}\nfacts: {}\n'
+        series.write_bytes(raw)
+        def submit():
+            return delivery.retrospect(self.root,'EP01',self.nine,None,'回看笔记','开头偏长','缩短',
+                                       'human',review_id=review['id'],lesson='开场留两秒')
+        write = storage.atomic_write
+        def stop(path, data):
+            if path.resolve() == series.resolve():
+                raise OSError('中断')
+            write(path,data)
+        with patch.object(storage,'atomic_write',side_effect=stop), self.assertRaises(OSError):
+            submit()
+        self.assertEqual(series.read_bytes(), raw)
+        self.assertIn('尚未写入', str(delivery.check(self.root, 'EP01')))
+        ledger = delivery._ledger(self.root, 'EP01')[1]
+        item = ledger['events'][-1]
+        name = delivery._artifact_name('EP01',item)
+        with self.assertRaisesRegex(ValueError,'尚未写入'):
+            stages.finish_stage(self.root,self.nine,name,'EP01','human')
+        (self.ep/'普通总结.md').write_text('本集已复盘',encoding='utf-8')
+        with self.assertRaisesRegex(ValueError,'尚未写入'):
+            stages.finish_stage(self.root,self.nine,'分集/EP01/普通总结.md','EP01','human')
+        self.assertEqual(submit(), submit())
+        backup = self.root/'private/系列设定原稿'/f'{hashlib.sha256(raw).hexdigest()}.yaml'
+        self.assertEqual(backup.read_bytes(),raw)
+        self.assertEqual(delivery.check(self.root,'EP01'),[])
+        edited = storage.read_yaml(series)
+        edited['lessons'][0]['text'] = '人工更新的时长'
+        series.write_bytes(project._record_bytes(edited))
+        with self.assertRaisesRegex(ValueError,'其他文字'):
+            submit()
+        self.assertEqual(storage.read_yaml(series),edited)
+
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "手剪成片核对需要 FFmpeg 与 ffprobe")
     def test_manual_external_provenance_vs_original_handoff_after_swap(self):
         self.movie(color="red")

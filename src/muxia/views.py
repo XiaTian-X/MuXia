@@ -7,7 +7,6 @@ import re
 from string import Template
 
 from . import project, storage
-from .screenplay import dialogue_lines
 
 
 def voice_sheet_path(episode, task, digest):
@@ -108,8 +107,8 @@ def _dialogue(root, episode, shots, additional_line_ids=()):
     line_ids = {lid for shot in shots for lid in shot.get("line_ids", [])}.union(additional_line_ids)
     if not line_ids:
         return {}
-    script = source_file(root, f"分集/{episode}/剧本.fountain")
-    lines = dialogue_lines(script.read_text(encoding="utf-8-sig"))
+    from .manuscript import read_dialogue
+    lines = read_dialogue(root, episode, ids=line_ids)
     missing = sorted(line_ids - lines.keys())
     if missing:
         raise ValueError("剧本中找不到分镜引用的台词：" + "、".join(missing))
@@ -152,7 +151,7 @@ def _board_data(root, episode, kind):
                        " · ".join(transition.get(k, "") for k in ("from", "kind")) if transition else ""]
         rows.append("| " + " | ".join(_cell(f) for f in fields) + " |")
     others = "另行取得的画面：" + "、".join(s["id"] for s in other) if kind == "shooting" and other else ""
-    targets = sheet_targets(shots, dialogue)
+    targets = sheet_targets(shots, dialogue, root=root, episode=episode)
     source = {"rows": rows, "other_shots": others, "targets": targets}
     return {"shots": "\n".join(rows), "episode": episode, "other_shots": others}, source, targets
 

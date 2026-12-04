@@ -33,9 +33,13 @@ python scripts/muxia_cli.py export "../制作项目/我的短片" --episode EP01
 
 已有实际素材时，可用 `media register` 登记文件，用 `media select` 选用镜次。第 06 阶段先 `edit handoff`、后 `edit receive` 交接剪辑表，再用 `edit render` 生成粗剪。媒体功能需要 FFprobe、FFmpeg，粗剪使用 H.264 与 AAC。第 07 阶段登记实际导出版的审查依据，第 08 阶段可准备离线渠道材料。各命令所需参数见 `python scripts/muxia_cli.py --help` 及子命令的帮助。[现场、剪辑与交付](.agents/skills/muxia/references/现场剪辑与交付.md)
 
+已采用的工单可交给人工执行，也可在单独授权后交给已配置的 AWS CLI、Replicate 或 YouTube 接口。平台接入处于工程预览，真实账号与媒体验收待做。[生成与发布适配](.agents/skills/muxia/references/平台适配.md)
+
+需要分别定稿时用 `work decide`，对照已采用稿用 `diff`。开始回收素材后，`check` 会列出待交或待复核的镜头及声音。选条后可用 `edit draft` 预览剪辑表，修改时长用 `edit retime` 查看关联时间位置。按本轮约定确认后才写回。
+
 两套 v1 模板可从官方固定版本取得。[v1.0.0 发行附件](https://github.com/XiaTian-X/MuXia/releases/tag/v1.0.0)
 
-已有 v1 作品时，先运行 `python scripts/muxia_cli.py migrate plan 旧作品路径 新作品路径` 查看映射与冲突，再用同样的路径执行 `migrate apply`。人工制作、模型制作和后期都沿用同一份新作品记录。
+已有 v1 作品时，先运行 `python scripts/muxia_cli.py migrate plan 旧作品路径 新作品路径` 查看映射与冲突，再用同样的路径执行 `migrate apply`。重导冲突可在预览时加 `--diff` 查看双方内容。`migrate catalog` 列出可转入的旧条目，`migrate transfer` 按预览摘要确认具体原件、选段或候选成片。
 
 ## 带走制作记录
 

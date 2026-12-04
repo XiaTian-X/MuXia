@@ -114,6 +114,23 @@ class CreativeTests(unittest.TestCase):
         self.tasks(self.img)
         self.assertFalse(self.export("I01")["ready"])
 
+    def test_standalone_authored_prompt_keeps_series_basis_in_version_diff(self):
+        from muxia import changes
+        path = self.root/"系列设定/系列设定.yaml"
+        series = {"characters":{"C":{"name":"兰","appearance":"蓝衣"}},"world":{},"facts":{}}
+        self.write(path,series)
+        self.tasks({"id":"I","kind":"image","prompt_text":"按角色卡画站台照",
+                    "series_refs":[{"group":"characters","id":"C"}],"target":{"mode":"generic"}})
+        first = self.adopt("I")
+        original = (self.root/first["path"]).read_bytes()
+        self.assertIn("蓝衣",original.decode())
+        series["characters"]["C"]["appearance"] = "红衣"
+        self.write(path,series)
+        diff = changes.compare(self.root,"EP01","image","I")["diff"]
+        self.assertIn("-系列创作依据　兰、蓝衣",diff)
+        self.assertIn("+系列创作依据　兰、红衣",diff)
+        self.assertEqual((self.root/first["path"]).read_bytes(),original)
+
     def test_single_effect_owner_cross_music_voice_and_video(self):
         voice = self.ep / "提示词/语音任务.yaml"
         self.write(voice, {"tasks": [{"id": "A01", "cue_ids": ["FX01"], "target": {"mode": "generic"}}]})

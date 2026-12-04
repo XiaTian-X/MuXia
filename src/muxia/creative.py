@@ -1,15 +1,16 @@
 """图像、视频和音乐的文字任务、版本及采用记录。文件操作仅发生在作品内。"""
 import hashlib
+import json
 from pathlib import PurePosixPath
 import re
 
-from . import project, prompts, storage, views
+from . import project, prompts, stages, storage, views
 
 
 _KINDS = {"image": "图像", "video": "视频", "music": "音乐与音效"}
 _HEX = re.compile(r"[0-9a-f]{64}")
 _SPEECH = {"dialogue", "narration", "voiceover", "speech", "对白", "旁白"}
-_FIELDS = ("id", "kind", "brief", "purpose", "prompt_text", "settings", "provider", "exact_text")
+_FIELDS = ("id", "kind", "brief", "purpose", "prompt_text", "settings", "provider", "exact_text", "parameters")
 _ROLE = {"first_frame": "首帧", "last_frame": "尾帧", "character": "角色", "style": "风格"}
 
 
@@ -103,9 +104,11 @@ def _literal_lines(root, episode, cues):
     ids = {lid for cue in cues for lid in ([cue["line"]] if "line" in cue else cue.get("line_ids", []))}
     if not ids:
         return {}
-    script = prompts._source_path(root, f"分集/{episode}/剧本.fountain")
-    from .screenplay import dialogue_lines
-    index = dialogue_lines(script.read_text(encoding="utf-8-sig"), ids=ids)
+    from .manuscript import read_dialogue, fact_inputs
+    index = read_dialogue(root, episode, ids=ids)
+    for lid, facts in fact_inputs(root, episode, ids).items():
+        if lid in index:
+            index[lid]["facts"] = facts
     missing = ids - index.keys()
     if missing:
         raise ValueError("创作工单的声音事件找不到逐字台词：" + "、".join(sorted(missing)))
@@ -127,7 +130,7 @@ def _series_entries(root, rows):
     return selected
 
 
-def _upstream_ref(root, episode, ref, image, adopted):
+def _upstream_ref(root, episode, ref, image, adopted, record):
     result = {**ref, "image_source_sha256": image["source_sha256"], "state": "planned"}
     result["image_plan"] = _pick(image, ("purpose", "brief", "exact_text", "prompt_text"))
     result["image_plan"]["shots"] = [_pick(shot, ("id", "scene", "intent")) for shot in image["shots"]]
@@ -136,7 +139,7 @@ def _upstream_ref(root, episode, ref, image, adopted):
             result.update(state="outdated", reason="指定的图像稿版本尚无采用记录")
         return result
     result["adopted_sha256"] = adopted["sha256"]
-    problem = _receipt_problem(root, episode, adopted)
+    problem = stages.review_issue(record, adopted["sha256"]) or _receipt_problem(root, episode, adopted)
     if not problem and ref.get("sha256", adopted["sha256"]) != adopted["sha256"]:
         problem = "指定的图像稿与当前采用版本不同"
     if not problem and adopted["source_sha256"] != image["source_sha256"]:
@@ -199,12 +202,17 @@ def load_tasks(root, episode, *, task_id=None, record=None):
             if "task" in ref:
                 if kind != "video" or ref["task"] not in prepared:
                     raise ValueError(f'{tid} 的上游须为本集可读取的图像稿')
-                refs.append(_upstream_ref(root, episode, ref, prepared[ref["task"]], adopted.get(("image", ref["task"]))))
+                refs.append(_upstream_ref(root, episode, ref, prepared[ref["task"]], adopted.get(("image", ref["task"])), record))
             else:
                 refs.append(dict(ref))
         snapshot["references"] = refs
         prompts.bind_target(snapshot, row["target"])
         issues = [ref["reason"] for ref in refs if ref.get("state") == "outdated"]
+        used_facts = [ref["entry"] for ref in snapshot.get("series_refs", []) if ref["group"] == "facts"]
+        for line in snapshot.get("dialogue", {}).values():
+            used_facts.extend(line.get("facts", {}).values())
+        if any(fact.get("verification") == "pending" for fact in used_facts):
+            issues.append("本任务引用的科普事实待核实")
         if snapshot["target"]["mode"] == "platform":
             if not snapshot["ready"]:
                 issues.append("平台正文、设置或核对依据尚未按本版摘要确认")
@@ -275,14 +283,15 @@ def _generic_text(task):
 def render(task):
     blocks = [f'# {task["episode"]} · {task["id"]} · {_KINDS[task["kind"]]}工单']
     target = task["target"]
+    context = _generic_text(task)
     if target["mode"] == "generic":
-        body = task["prompt_text"] if "prompt_text" in task else _generic_text(task)
+        body = task.get("prompt_text", context)
         blocks += ["## 可复制的通用提示词", prompts._verbatim(body)]
-        if "prompt_text" in task and (task["shots"] or task["cues"] or task["references"] or task.get("exact_text")):
-            blocks.extend(["## 核对依据", _generic_text(task)])
+        if "prompt_text" in task and context:
+            blocks.extend(["## 核对依据", context])
     else:
         blocks.extend([f'目标　{target["platform"]} · {target["model"]} · {target["entry"]}',
-                       "## 本次创作依据", _generic_text(task)])
+                       "## 本次创作依据", context])
         if "prepared_text" in target:
             blocks.extend(["## 已核对的平台输入" if task["ready"] else "## 待核对的平台稿",
                            prompts._verbatim(target["prepared_text"]), "核对依据　" + target["verified_against"]])
@@ -299,6 +308,8 @@ def render(task):
             blocks.append(f'{ref["task"]} 的当前采用文字稿　{ref["adopted_sha256"]}')
         if "sha256" in ref:
             blocks.append(f'{ref["task"]} 指定的文字稿版本　{ref["sha256"]}')
+    if task.get("parameters"):
+        blocks.extend(["## 模型参数", prompts._verbatim(json.dumps(task["parameters"], ensure_ascii=False, sort_keys=True))])
     if task.get("settings"):
         blocks.extend(["## 登记设置", "\n".join("- " + x for x in task["settings"])])
     if provider := task.get("provider"):
@@ -331,17 +342,16 @@ def export_sheet(root, episode, run_id, task_id):
         return result
 
 
-def record_adoption(root, record, run, task_id, digest, decided_by):
-    if run["final_decider"] != decided_by or decided_by not in ("human", "ai"):
-        raise ValueError("须由该轮约定的定稿人采用具体创作工单")
+def record_adoption(root, record, run, task_id, digest, decided_by, *, finishing=False):
     raw, result = _sheet(root, record, run, task_id)
+    decision = stages.adoption_decision(record, run, result["kind"], task_id, digest, decided_by, finishing=finishing)
     if not result["ready"] or result["sha256"] != digest:
         raise ValueError("创作稿需核对版本与依赖，请先导出并核对当前任务")
     path = storage.safe_target(root, result["path"])
     if path != path.resolve() or not path.is_file() or path.read_bytes() != raw:
         raise ValueError("请先导出并核对该版本的创作工单原件")
     entry = {"kind": result["kind"], "task": task_id, "run_id": run["run_id"], "sha256": digest,
-             "source_sha256": result["source_sha256"], "decided_by": decided_by}
+             "source_sha256": result["source_sha256"], **decision}
     history = record.setdefault("creative_adoptions", [])
     prior = next((item for item in reversed(history) if item["task"] == task_id), None)
     if prior != entry:
@@ -366,7 +376,7 @@ def finish_sheet(root, record, run, receipt, decided_by):
     if expected != receipt["path"]:
         raise ValueError("创作工单的路径与本集、类型或文件摘要不一致")
     if run["stage"] == "04":
-        record_adoption(root, record, run, task, receipt["sha256"], decided_by)
+        record_adoption(root, record, run, task, receipt["sha256"], decided_by, finishing=True)
         return
     path = storage.safe_target(root, expected)
     if path != path.resolve():

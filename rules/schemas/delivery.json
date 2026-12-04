@@ -117,6 +117,7 @@
         "required_signer": {"$ref": "#/$defs/text"},
         "signoff": {"$ref": "#/$defs/text"},
         "rights_required": {"type": "boolean"},
+        "disclosure": {"$ref":"#/$defs/text"},
         "rights_evidence": {"$ref": "#/$defs/text"},
         "status": {"enum": ["ready", "awaiting_clearance"]},
         "version": {"$ref": "#/$defs/text"},
@@ -131,14 +132,22 @@
       "properties": {
         "type": {"const": "publication"},
         "package_id": {"$ref": "#/$defs/sha256"},
+        "method": {"const":"youtube-api"},
         "channel_receipt": {"$ref": "#/$defs/text"}
       }
     },
     "retrospective": {
       "type": "object",
-      "required": ["type", "publication_id", "source", "observation", "next_step"],
+      "required": ["type", "source", "observation", "next_step"],
+      "oneOf": [{"required":["publication_id"]},{"required":["review_id"]},{"required":["basis_run"]}],
       "properties": {
         "type": {"const": "retrospective"},
+        "review_id": {"$ref":"#/$defs/sha256"},
+        "basis_run":{"type":"string","pattern":"^R[0-9]{3,}$"},
+        "costs":{"type":"array","minItems":1,"items":{"type":"object","required":["item","amount","unit","source"],
+          "additionalProperties":false,"properties":{"item":{"$ref":"#/$defs/text"},"amount":{"type":"number","minimum":0},
+          "unit":{"$ref":"#/$defs/text"},"source":{"$ref":"#/$defs/text"}}}},
+        "hypothesis":{"$ref":"#/$defs/text"},"lesson":{"$ref":"#/$defs/text"},
         "publication_id": {"$ref": "#/$defs/sha256"},
         "source": {"$ref": "#/$defs/text"},
         "observation": {"$ref": "#/$defs/text"},

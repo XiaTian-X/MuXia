@@ -31,7 +31,7 @@ def _record_path(root: Path, episode) -> Path:
 
 
 def _validate_record(data, path, episode):
-    from .stages import validate_history
+    from .stages import decision_matches, validate_history
 
     if not isinstance(data, dict):
         raise storage.RecordError(f'{path} 须为 YAML 映射')
@@ -61,8 +61,8 @@ def _validate_record(data, path, episode):
             run = runs.get(adopted['run_id'])
             if not run or run['stage'] != '04' or not run['user_reply']:
                 raise storage.RecordError(f'{path} 的工单采用记录需要已答复的阶段 04 轮次')
-            deciders = {run['final_decider'], *(item['previous']['final_decider'] for item in run.get('revisions', []))}
-            if adopted['decided_by'] not in deciders:
+            if not decision_matches(run, adopted.get('kind','voice'), adopted['task'], adopted['decided_by'],
+                                    adopted.get('decision_ref')):
                 raise storage.RecordError(f'{path} 的工单采用记录与本轮定稿人不符')
 
 
@@ -154,16 +154,21 @@ def edit_record(root: Path, episode, mutate):
 
 def check_project(root: Path, episode=None) -> dict:
     """逐一验证实际管理目录及已存在的计划文件；不建立或修补文件。"""
-    from . import creative, delivery, field_notes, jobs, media, prompts
+    from . import creative, delivery, field_notes, jobs, legacy_materials, manuscript, media, prompts, publish
+    from .stages import pending_reviews
+    from .work_items import pending_handoffs
     from .views import read_brief, read_storyboard, shot_lines, source_file, voice_sheet_path, voice_sheet_source
 
     root = storage.project_location(root)
     project = open_record(root)
+    old_series = media._file(root, '系列设定/旧版制作资料.yaml')
+    if old_series.exists():
+        legacy_materials.validate_archive(storage.read_yaml(old_series))
     series = storage.safe_target(root, '系列设定/系列设定.yaml')
     if os.path.lexists(series):
         if series != series.resolve():
             raise storage.RecordError('系列设定须使用作品内的原件')
-        storage.validate_data(storage.read_yaml(series), 'series.json', series)
+        manuscript._facts(root)
     brief = source_file(root, '立项稿.yaml')
     if os.path.lexists(brief):
         read_brief(brief)
@@ -184,11 +189,35 @@ def check_project(root: Path, episode=None) -> dict:
         ids.sort(key=lambda eid: int(eid[2:]))
     if not ids:
         prompts.read_voice_cards(root)
-    pending = []
+    generation_jobs = []
+    pending = pending_reviews(project, root)
+    pending.extend(pending_handoffs(root,project))
     for eid in ids:
         record = _load_record(root, eid)
-        field_notes.list_notes(root, eid)
-        jobs.list_jobs(root, eid)
+        pending.extend(pending_reviews(record, root))
+        pending.extend(pending_handoffs(root,record))
+        notes = field_notes.list_notes(root, eid)
+        for take in notes.get('takes', []):
+            if take['status'] == 'applying':
+                pending.append({'episode':eid, 'task':take['id'], 'reason':'镜次选条合并中断，请核对素材索引后重试'})
+        for note in notes['notes']:
+            if note['status'] == 'applied':
+                continue
+            phase = '02 剧本' if note['target'] == 'line' else '03 分镜'
+            if note['status'] == 'applying':
+                reason = f"现场批注合并中断，请核对{phase}中 {note['object']} 的实际版本后重试"
+            else:
+                subject = '现场新增对白' if note['field'] in ('insert','line_ids') else '现场批注'
+                reason = f"{subject}待{phase}确认，目标 {note['object']}"
+            pending.append({'episode':eid,'task':note['id'],'reason':reason})
+        generation_jobs.extend(jobs.list_jobs(root, eid)['jobs'])
+        publish.list_requests(root, eid)
+        if record.get('dialogue_index') or record.get('line_facts'):
+            lines = manuscript.read_dialogue(root, eid)
+            bindings = record.get('line_facts', {})
+            if bindings.keys() - lines.keys():
+                raise ValueError('事实依据引用了剧本中不存在的台词')
+            manuscript.fact_inputs(root, eid, bindings)
         pending.extend(creative.check(root, eid, record))
         pending.extend(media.check(root, eid))
         pending.extend(delivery.check(root, eid))
@@ -229,6 +258,7 @@ def check_project(root: Path, episode=None) -> dict:
             if not current or current['source_sha256'] != entry['source_sha256']:
                 pending.append({'episode': eid, 'task': task_id, 'adopted_sha256': entry['sha256'],
                                 'reason': '已采用语音稿的输入已变化，请复核该任务'})
+    jobs.validate_project_jobs(generation_jobs)
     result = {'project_id': project['project_id'], 'episodes': ids, 'valid': True}
     if pending:
         result['pending'] = pending

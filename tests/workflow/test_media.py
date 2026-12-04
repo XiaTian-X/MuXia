@@ -76,7 +76,8 @@ class MediaWorkflow(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "选条"):
             self.receive(edit)
         self.assertEqual((self.ep / "剪辑.yaml").read_bytes(), old)
-        self.assertEqual({p['task'] for p in media.check(self.root, 'EP01')}, {'P1','P2'})
+        # 本集已答复 05，尚未交画面的 SH01 也应出现在缺件清单。
+        self.assertEqual({p['task'] for p in media.check(self.root, 'EP01')}, {'P1','P2','SH01'})
         self.audio.rename(self.directory / "暂存在设备.wav")
         self.assertIn('A1', {p['task'] for p in media.check(self.root, 'EP01')})
 

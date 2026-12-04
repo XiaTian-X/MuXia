@@ -101,6 +101,22 @@ class RecordPackTest(unittest.TestCase):
             record_pack.restore_project(self.target, changed)
         self.assertEqual(project.open_record(self.target)['title'], self.info['title'])
 
+    def test_grok_voice_without_model_needs_v4_and_preserves_source(self):
+        (self.episode / '剧本.fountain').write_text('[[line:L017]]\n@兰\n等我一下。\n', encoding='utf-8')
+        path = self.episode / '提示词/语音任务.yaml'
+        path.parent.mkdir()
+        task = {'id': 'A01', 'lines': [{'line': 'L017'}],
+                'target': {'mode': 'platform', 'platform': 'Grok', 'entry': 'https://api.x.ai/v1/tts'},
+                'provider': {'name': 'craft-audio-prompts', 'sha256': 'a' * 64,
+                             'resources': ['SKILL.md', 'references/platform-grok.md']}}
+        path.write_bytes(project._record_bytes({'tasks': [task]}))
+        archive = self.package()
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertEqual(json.loads(bundle.read('交接清单.json'))['version'], 4)
+        record_pack.restore_project(self.target, archive)
+        restored = storage.read_yaml(self.target / path.relative_to(self.root))
+        self.assertEqual(restored['tasks'], [task])
+
     def test_mixed_storyboard_cues_references_and_transitions_survive_move(self):
         board = {
             'episode': 'EP01',
@@ -486,7 +502,8 @@ class RecordPackTest(unittest.TestCase):
         execution = stages.open_stage(self.root, '05', 'EP01')['run_id']
         stages.answer_stage(self.root, execution, 'human', '我负责这次试音。', 'EP01')
         job = jobs.prepare(self.root, 'EP01', execution, 'voice', 'A01', sheet['sha256'],
-                           '试音台', '网页', 'generate', '一次、0元', '只允许这版在试音台网页生成一次，零元。')
+                           '试音台', '网页', 'generate', '一次、0元', '只允许这版在试音台网页生成一次，零元。',
+                           limit='0', unit='CNY', ceiling='0', basis='试音台本次为零元测试')
         request = job['request_id']
         self.assertTrue(jobs.dispatch(self.root, 'EP01', execution, request)['send_now'])
         jobs.reconcile(self.root, 'EP01', execution, request, 'accepted', '虚构的订单列表记录', 'OUT-01')

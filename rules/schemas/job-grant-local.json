@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["project_id", "owner", "authorization", "requests"],
+  "properties": {
+    "project_id": {"type":"string","minLength":1},
+    "owner": {"$ref":"jobs.json#/$defs/sha"},
+    "authorization": {"type":"string","pattern":"\\S"},
+    "requests": {"type":"object", "propertyNames":{"$ref":"jobs.json#/$defs/sha"},
+                 "additionalProperties":{"$ref":"#/$defs/entry"}},
+    "pending": {
+      "type":"object","additionalProperties":false,"required":["request","entry"],
+      "properties":{"request":{"$ref":"jobs.json#/$defs/sha"},"entry":{"$ref":"#/$defs/entry"}}
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type":"object","additionalProperties":false,"required":["proof"],
+      "properties":{"proof":{"$ref":"jobs.json#/$defs/sha"},
+                    "basis":{"type":"string","pattern":"\\S"},"evidence":{"type":"string","pattern":"\\S"}}
+    }
+  }
+}

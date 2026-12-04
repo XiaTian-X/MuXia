@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 import yaml
 
-from . import media, project, storage
+from . import media, project, stages, storage
 from .views import _save_sheet
 
 
@@ -75,6 +75,37 @@ def _clearances(item):
             and (not item["rights_required"] or "rights_evidence" in item))
 
 
+def _channel(name):
+    """频道 ID 区分大小写。通用 YouTube 要求也适用于其具体频道。"""
+    name = name.strip()
+    if name.casefold() == "youtube":
+        return "youtube"
+    match = re.fullmatch(r"(?:(?i:youtube):)?(UC[A-Za-z0-9_-]{22})", name)
+    return "youtube:" + match[1] if match else name
+
+
+def _channel_packages(ledger, movie_sha, channel):
+    key = _channel(channel)
+    names = {key, "youtube"} if key.startswith("youtube:UC") else {key}
+    return [e for e in ledger["events"] if e["type"] == "package"
+            and e["movie_sha256"] == movie_sha and _channel(e["channel"]) in names]
+
+
+def _terms(packages):
+    signer = next((e["required_signer"] for e in reversed(packages) if "required_signer" in e), None)
+    return signer, any(e["rights_required"] for e in packages)
+
+
+def _require_clearances(package, packages):
+    # 通用要求与具体频道要求各自有效。签核人不同须先澄清，不能靠新建另一种名称的包覆盖。
+    signers = {_channel(e["channel"]): e["required_signer"] for e in packages if "required_signer" in e}
+    _, rights = _terms(packages)
+    if (package["status"] != "ready" or not _clearances(package)
+            or (rights and not package.get("rights_evidence"))
+            or any(name != package.get("required_signer") or not package.get("signoff") for name in signers.values())):
+        raise ValueError("该渠道包仍缺适用的具名签核或权利证明，无法发布")
+
+
 def validate_ledger(data, episode):
     """离线验证公开记录与引用关系；作品记录包可在没有媒体时调用。"""
     storage.validate_data(data, "delivery.json", "交付登记.yaml")
@@ -107,6 +138,14 @@ def validate_ledger(data, episode):
             if not item["silent"] and "audio_codec" not in item["technical"] and item["verdict"] == "approve":
                 raise ValueError("拟带声音的版本缺少音频流，不能登记为可交付")
             reviews[movie["sha256"]] = item["id"]
+        elif kind == "retrospective":
+            if "basis_run" not in item:
+                field, typ = ("publication_id","publication") if "publication_id" in item else ("review_id","review")
+                if index.get(item[field],{}).get("type") != typ:
+                    raise ValueError("复盘引用的发布或审查版本不属于本集")
+            _public_locator(item["source"])
+            for cost in item.get("costs", []):
+                _public_locator(cost["source"])
         else:
             parent_type, field = {"package": ("review", "review_id"), "publication": ("package", "package_id"),
                                   "retrospective": ("publication", "publication_id")}[kind]
@@ -184,7 +223,8 @@ def _event(ledger, key, kind):
 def _artifact_name(episode, item):
     if item["type"] == "package":
         return f'分集/{episode}/交付/待发布/{item["id"]}/渠道资料.yaml'
-    return f'分集/{episode}/交付/登记/{_NAMES[item["type"]]}-{item["id"]}.yaml'
+    label = "平台发布回执" if item.get("method") == "youtube-api" else _NAMES[item["type"]]
+    return f'分集/{episode}/交付/登记/{label}-{item["id"]}.yaml'
 
 
 def _artifact_bytes(ledger, item):
@@ -219,9 +259,15 @@ def _add(root, path, ledger, item, *, make_package=None):
     return {**item, "path": relative, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
+def _source_file(root, episode, relative):
+    if PurePosixPath(relative).parts[:3] == ("分集",episode,"素材"):
+        return media._source(root,episode,relative)
+    return media._file(root,relative)
+
+
 def _file_info(root, episode, relative, *, cover=False):
     _portable_file(episode, relative, cover=cover)
-    path = media._file(root, relative)
+    path = _source_file(root, episode, relative)
     if not path.is_file():
         raise ValueError(f"本集实际文件尚未放回：{relative}")
     return {"path": relative, "sha256": media._digest(path), "size_bytes": path.stat().st_size}
@@ -262,7 +308,7 @@ def _technical(path):
 
 def _cover(root, episode, relative):
     item = _file_info(root, episode, relative, cover=True)
-    path = media._file(root, relative)
+    path = _source_file(root, episode, relative)
     codecs = {".png": "png", ".jpg": "mjpeg", ".jpeg": "mjpeg", ".webp": "webp"}
     codec = codecs.get(path.suffix.lower())
     if not codec:
@@ -290,13 +336,28 @@ def _used_selections(edit, choices):
     return sorted(keys)
 
 
-def _edit_basis(root, episode):
+def _edit_basis(root, episode, candidate):
+    media.require_edit_clear(root, episode)
     edit = media._edit(root, episode)
+    rendered = _render_basis(root, episode, candidate)
+    if rendered is not None and "subtitle_sha256" not in rendered:
+        edit = {k:v for k,v in edit.items() if k != "subtitles"}
     assets, choices = media._indexes(root, episode, media._ledger(root, episode))
     stale = media.validate_edit(edit, assets, choices, root=root, episode=episode)
     used = sorted({(p["asset"], p["version"]) for p in edit["placements"]})
     keys = _used_selections(edit, choices)
     records = [assets[k] for k in used]
+    if rendered is not None:
+        if rendered.get("edit") != edit or rendered.get("assets") != records:
+            stale.append("导出记录")
+        if "subtitle_sha256" in rendered:
+            from . import subtitles
+            try:
+                subtitle_sha = subtitles.track_digest(root, episode, edit)
+            except ValueError:
+                subtitle_sha = None
+            if subtitle_sha != rendered["subtitle_sha256"]:
+                stale.append("字幕")
     relevant = [choices.get(k) for k in keys]
     return media._fingerprint({"edit": edit, "assets": records, "selections": relevant}), stale, edit, records
 
@@ -310,6 +371,7 @@ def _bind_handoff(root, episode, relative, current_edit, current_assets):
         raise ValueError("请指定本集原始的手剪交接文件，使用相对作品根的路径")
     raw = media._file(root, relative).read_bytes()
     digest = hashlib.sha256(raw).hexdigest()
+    stages.require_review_clear(project.open_record(root, episode), digest)
     if relative != _handoff_name(episode, digest):
         raise ValueError("手剪交接文件已有改动，请核对原始版本")
     sheet = storage.parse_yaml(raw, relative)
@@ -319,6 +381,9 @@ def _bind_handoff(root, episode, relative, current_edit, current_assets):
         raise ValueError("原手剪交接件缺少本集可验证的剪辑基础")
     if not sheet["edit"].get("placements") or sheet["edit"] != current_edit:
         raise ValueError("该交接件未锁定本次最终选段。请用 edit receive 回收确认的剪辑，再用 edit handoff 导出最终交接件")
+    from . import subtitles
+    if subtitles.check(root, episode, current_edit):
+        raise ValueError("手剪字幕的台词或声音对点已变化，请先复核")
     old = {"assets": sheet.get("assets"), "selections": sheet.get("selections")}
     storage.validate_data(old, "media.json", relative)
     old_assets, old_picks = media._indexes(root, episode, old)
@@ -329,11 +394,10 @@ def _bind_handoff(root, episode, relative, current_edit, current_assets):
     return {"path": relative, "sha256": digest, "size_bytes": len(raw)}
 
 
-def _roughcut_basis(root, episode, item, edit, assets):
-    candidate = item["candidate"]
+def _render_basis(root, episode, candidate):
     path = PurePosixPath(candidate["path"])
     if path.parts[3:4] != ("粗剪",):
-        return False
+        return None
     if len(path.parts) != 6 or path.name != "粗剪.mp4":
         raise ValueError("粗剪请使用实际导出目录中的粗剪.mp4")
     record = storage.read_yaml(media._file(root, str(path.with_name("导出记录.yaml"))))
@@ -342,7 +406,7 @@ def _roughcut_basis(root, episode, item, edit, assets):
             or basis.get("episode") != episode or basis.get("project_id") != project.open_record(root)["project_id"]
             or record.get("sha256") != candidate["sha256"]):
         raise ValueError("粗剪文件、导出记录或作品身份不一致")
-    return basis.get("edit") != edit or basis.get("assets") != assets
+    return basis
 
 
 def review(root, episode, run, version, path, reviewer, decided_by, verdict,
@@ -350,6 +414,8 @@ def review(root, episode, run, version, path, reviewer, decided_by, verdict,
     with project.project_lock(root):
         ledger_path, ledger, item = _base(root, episode, run, "review", decided_by)
         candidate = _file_info(root, episode, path)
+        if verdict == "approve":
+            stages.require_review_clear(project.open_record(root, episode), candidate["sha256"])
         movie = media._file(root, path)
         technical = _technical(movie)
         if media._digest(movie) != candidate["sha256"]:
@@ -368,12 +434,11 @@ def review(root, episode, run, version, path, reviewer, decided_by, verdict,
         if roughcut and handoff is not None:
             raise ValueError("幕夏粗剪使用其自己的导出记录，无需手剪交接件")
         if binding != "independent":
-            digest, stale, edit, assets = _edit_basis(root, episode)
+            digest, stale, edit, assets = _edit_basis(root, episode, item["candidate"])
             item["edit_sha256"] = digest
             if handoff is not None:
                 item["handoff"] = _bind_handoff(root, episode, handoff, edit, assets)
-            different = _roughcut_basis(root, episode, item, edit, assets)
-            if verdict == "approve" and (stale or different):
+            if verdict == "approve" and stale:
                 raise ValueError("该成片绑定的剪辑或选条已经换版，请先核对、重新导出并审查")
         previous = next((e for e in reversed(ledger["events"])
                          if e["type"] == "review" and e["candidate"]["sha256"] == candidate["sha256"]), None)
@@ -389,6 +454,9 @@ def review(root, episode, run, version, path, reviewer, decided_by, verdict,
 def _current_review(root, episode, ledger, key):
     item = _event(ledger, key, "review")
     movie = item["candidate"]
+    record = project.open_record(root, episode)
+    stages.require_review_clear(record, movie["sha256"])
+    stages.require_review_clear(record, hashlib.sha256(_artifact_bytes(ledger, item)).hexdigest())
     last = next(e for e in reversed(ledger["events"])
                 if e["type"] == "review" and e["candidate"]["sha256"] == movie["sha256"])
     if last["id"] != key or item["verdict"] != "approve":
@@ -399,20 +467,23 @@ def _current_review(root, episode, ledger, key):
         return item
     if item["source"] == "manual" and item.get("binding") != "handoff":
         raise ValueError("历史手剪审查缺少明确的来源绑定，请重新核对实际外部版本")
-    digest, stale, edit, assets = _edit_basis(root, episode)
+    digest, stale, edit, assets = _edit_basis(root, episode, item["candidate"])
     if item.get("binding") == "handoff":
         previous = item["handoff"]
         if _bind_handoff(root, episode, previous["path"], edit, assets) != previous:
             raise ValueError("原手剪交接件已换版，请重新核对")
-    if digest != item["edit_sha256"] or stale or _roughcut_basis(root, episode, item, edit, assets):
+    if digest != item["edit_sha256"] or stale:
         raise ValueError("与审查绑定的剪辑或相关选条已变化，请重新核对本版成片")
     return item
 
 
 def _package_files(root, episode, item, reviewed, artifact, raw, *, verify_only=False):
     movie = reviewed["candidate"]
+    record = project.open_record(root, episode)
+    stages.require_review_clear(record, hashlib.sha256(raw).hexdigest())
     files = {item["movie_file"]: movie}
     if "cover" in item:
+        stages.require_review_clear(record, item["cover"]["sha256"])
         cover = item["cover"]
         files["封面" + PurePosixPath(cover["path"]).suffix.lower()] = cover
     folder = artifact.parent
@@ -432,7 +503,7 @@ def _package_files(root, episode, item, reviewed, artifact, raw, *, verify_only=
         ready.mkdir()
         (ready / artifact.name).write_bytes(raw)
         for name, expected in files.items():
-            origin = media._file(root, expected["path"])
+            origin = _source_file(root, episode, expected["path"])
             shutil.copyfile(origin, ready / name)
             if media._digest(ready / name) != expected["sha256"]:
                 raise ValueError("复制期间交付文件发生变化，请重新核对")
@@ -440,21 +511,51 @@ def _package_files(root, episode, item, reviewed, artifact, raw, *, verify_only=
     return True
 
 
+def _require_approvals(root, episode, ledger, reviewed, package=None):
+    """从下游消费的版本查独立分项定稿。核对分项本身时仍可先产出审查报告。"""
+    from .work_items import needs_approval
+    digests = {reviewed["candidate"]["sha256"], hashlib.sha256(_artifact_bytes(ledger, reviewed)).hexdigest()}
+    if reviewed.get("handoff"):
+        digests.add(reviewed["handoff"]["sha256"])
+    if reviewed.get("edit_sha256"):
+        path = media._file(root, f"分集/{episode}/剪辑.yaml")
+        if path.is_file():
+            digests.add(media._digest(path))
+        assets = {(a["id"], a["version"]): a for a in media._ledger(root, episode)["assets"]}
+        used = list(media._edit(root, episode)["placements"])
+        seen = set()
+        while used:
+            row = used.pop()
+            key = (row["asset"], row["version"])
+            if key not in seen:
+                seen.add(key)
+                digests.add(assets[key]["sha256"])
+                used.extend(assets[key].get("layers", []))
+    if package is not None:
+        digests.add(hashlib.sha256(_artifact_bytes(ledger, package)).hexdigest())
+        if package.get("cover"):
+            digests.add(package["cover"]["sha256"])
+    for run in project.open_record(root, episode)["stage_runs"]:
+        for item in run.get("work_items", []):
+            if item.get("artifact", {}).get("sha256") in digests and needs_approval(run, item):
+                raise ValueError(f'请先由分项定稿人确认 {run["run_id"]} 的 {item["id"]} 交回版本')
+
+
 def prepare(root, episode, run, review_id, channel, title, description, decided_by, *, cover=None,
-            required_signer=None, signoff=None, rights_required=False, rights_evidence=None):
+            required_signer=None, signoff=None, rights_required=False, rights_evidence=None, disclosure=None):
     with project.project_lock(root):
         ledger_path, ledger, item = _base(root, episode, run, "package", decided_by)
         reviewed = _current_review(root, episode, ledger, review_id)
+        _require_approvals(root, episode, ledger, reviewed)
         item.update(review_id=review_id, channel=channel, title=title, description=description, rights_required=rights_required)
         item.update(version=reviewed["version"], movie_sha256=reviewed["candidate"]["sha256"],
                     movie_file="成片" + PurePosixPath(reviewed["candidate"]["path"]).suffix.lower(),
                     binding=reviewed.get("binding", "roughcut"))
-        previous = next((e for e in reversed(ledger["events"]) if e["type"] == "package"
-                         and e["channel"] == channel and e["movie_sha256"] == item["movie_sha256"]), {})
-        item["rights_required"] = rights_required or previous.get("rights_required", False)
+        signer, rights = _terms(_channel_packages(ledger, item["movie_sha256"], channel))
+        item["rights_required"] = rights_required or rights
         if required_signer is None:
-            required_signer = previous.get("required_signer")
-        for key, value in (("required_signer", required_signer), ("signoff", signoff), ("rights_evidence", rights_evidence)):
+            required_signer = signer
+        for key, value in (("required_signer", required_signer), ("signoff", signoff), ("rights_evidence", rights_evidence), ("disclosure", disclosure)):
             if value is not None:
                 item[key] = value
         if cover is not None:
@@ -464,49 +565,136 @@ def prepare(root, episode, run, review_id, channel, title, description, decided_
                     _package_files(root, episode, item, reviewed, dest, raw))
 
 
-def record_publication(root, episode, run, package_id, channel_receipt, decided_by):
+def record_publication(root, episode, run, package_id, channel_receipt, decided_by, *, method=None,
+                       reconciled_request=None):
     with project.project_lock(root):
-        ledger_path, ledger, item = _base(root, episode, run, "publication", decided_by)
+        if reconciled_request is None:
+            ledger_path, ledger, item = _base(root, episode, run, "publication", decided_by)
+        else:
+            # 仅补登记既有授权下查实的历史结果。已结束或改分工的轮次不能据此发起新操作。
+            from . import publish
+            requests = publish.list_requests(root, episode)
+            request = publish._get(requests, run, reconciled_request)
+            if (method != "youtube-api" or request["state"] not in ("verified", "complete")
+                    or not request.get("reconciliation_sha256") or request["package_id"] != package_id
+                    or request["decided_by"] != decided_by or publish._video_url(request["video_id"]) != channel_receipt):
+                raise ValueError("补登须与本集已核对的原发布委托、频道包和视频编号一致")
+            ledger_path, ledger = _ledger(root, episode)
+            item = {"type": "publication", "run": run, "decided_by": decided_by}
         package = _event(ledger, package_id, "package")
-        if package["status"] != "ready":
-            raise ValueError("该渠道包仍缺具名签核或权利证明，无法登记为已发布")
+        _require_clearances(package, _channel_packages(ledger, package["movie_sha256"], package["channel"]))
+        if method is None and _channel(package["channel"]) == "youtube":
+            for other in ledger["events"]:
+                if (other["type"] == "package" and other["movie_sha256"] == package["movie_sha256"]
+                        and _channel(other["channel"]).startswith("youtube:UC")
+                        and (other.get("required_signer") or other["rights_required"])):
+                    raise ValueError("本版有具体频道的签核条件，请用实际频道 ID 准备并登记对应渠道包")
         reviewed = _current_review(root, episode, ledger, package["review_id"])
+        _require_approvals(root, episode, ledger, reviewed, package)
         manifest = media._file(root, _artifact_name(episode, package))
         if not manifest.is_file():
             raise ValueError("请先核对实际待发布目录内的本版材料")
         raw = _artifact_bytes(ledger, package)
         _package_files(root, episode, package, reviewed, manifest, raw, verify_only=True)
         _public_locator(channel_receipt, receipt=True)
+        if method is not None:
+            item["method"] = method
         item.update(package_id=package_id, channel_receipt=channel_receipt)
         return _add(root, ledger_path, ledger, item)
 
 
-def retrospect(root, episode, run, publication_id, source, observation, next_step, decided_by):
+def _lesson(root, episode, event, *, write=False):
+    """同一复盘只回填一次。保留人工修订，不用重试覆盖。"""
+    if not event.get("lesson"):
+        return
+    target = media._file(root, "系列设定/系列设定.yaml")
+    raw = target.read_bytes() if target.is_file() else None
+    series = storage.parse_yaml(raw, target) if raw is not None else {"characters": {}, "world": {}, "facts": {}}
+    storage.validate_data(series, "series.json", target)
+    entry = {"episode": episode, "retrospective": event["id"], "text": event["lesson"]}
+    lessons = series.setdefault("lessons", [])
+    existing = [e for e in lessons if (e["episode"], e["retrospective"]) == (episode, event["id"])]
+    if existing == [entry]:
+        return
+    if existing:
+        raise ValueError("同一复盘的系列经验已有其他文字或重复记录，请核对原稿和当前设定")
+    if not write:
+        raise ValueError("复盘指定的系列经验尚未写入，请用原参数重试复盘")
+    lessons.append(entry)
+    storage.validate_data(series, "series.json", target)
+    if raw is not None:
+        _save_sheet(root, f"private/系列设定原稿/{hashlib.sha256(raw).hexdigest()}.yaml", raw)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if (target.read_bytes() if target.exists() else None) != raw:
+        raise ValueError("写入前系列设定已有变化，请核对原稿")
+    storage.atomic_write(target, project._record_bytes(series))
+
+
+def retrospect(root, episode, run, publication_id, source, observation, next_step, decided_by, *,
+               review_id=None, basis_run=None, costs=None, hypothesis=None, lesson=None):
     with project.project_lock(root):
         path, ledger, item = _base(root, episode, run, "retrospective", decided_by)
-        _event(ledger, publication_id, "publication")
+        if sum(v is not None for v in (publication_id,review_id,basis_run)) != 1:
+            raise ValueError("请选择一项复盘依据：发布回执、成片审查或实际完成的本集阶段")
+        if basis_run is not None:
+            from . import stages
+            prior = stages._find_run(project.open_record(root,episode),basis_run)
+            if prior["status"] != "已完成" or prior["stage"] == "09" or prior["run_id"] == run:
+                raise ValueError("复盘须引用本集已完成的制作阶段")
         _public_locator(source)
-        item.update(publication_id=publication_id, source=source, observation=observation, next_step=next_step)
-        return _add(root, path, ledger, item)
+        details = {"publication_id":publication_id,"review_id":review_id,"basis_run":basis_run,
+                   "costs":costs,"hypothesis":hypothesis,"lesson":lesson}
+        item.update({key:value for key,value in details.items() if value is not None})
+        item.update(source=source, observation=observation, next_step=next_step)
+        result = _add(root, path, ledger, item)
+        _lesson(root, episode, result, write=True)
+        return result
 
 
-def verify_finish(root, record, run, receipt, decided_by):
-    """由 stage finish 持锁调用，核对登记过的交付文件；普通文字交付保持原流程。"""
+def _written_review(path):
+    """用流式 UTF-8 检查文字审稿，避免仅通过改扩展名把影音原件当作文字。"""
+    try:
+        with path.open(encoding="utf-8-sig") as stream:
+            for chunk in iter(lambda: stream.read(65536), ""):
+                if any(ord(c) < 32 and c not in "\r\n\t" for c in chunk):
+                    return False
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def verify_finish(root, record, run, receipt, decided_by, *, finishing=True):
+    """由 stage finish 持锁调用，核对实际影片版本与对应登记。"""
     episode = record.get("episode")
     path = PurePosixPath(receipt["path"])
-    if not episode or path.parts[:3] != ("分集", episode, "交付") or len(path.parts) < 4:
+    if not episode:
         return
-    managed = path.parts[3] in ("登记", "待发布")
-    movie = path.suffix.lower() in _CONTAINERS and run["stage"] == "07"
-    if not managed and not movie:
-        if run["stage"] == "07" and path.parts[3] == "粗剪":
-            raise ValueError("粗剪导出记录不能替代本轮审查，请交回已审成片或审查报告")
-        return
+    managed = path.parts[:3] == ("分集", episode, "交付") and path.parts[3:4] in (("登记",), ("待发布",))
     _, ledger = _ledger(root, episode)
+    if finishing and run["stage"] == "09":
+        for event in ledger["events"]:
+            if event["run"] == run["run_id"] and event["type"] == "retrospective":
+                _lesson(root, episode, event)
+    if not managed and run["stage"] not in ("07", "08"):
+        return
+    movie = path.suffix.lower() in _CONTAINERS or any(
+        e["type"] == "review" and e["candidate"]["sha256"] == receipt["sha256"] for e in ledger["events"])
+    if not managed and not movie:
+        if any(hashlib.sha256(_artifact_bytes(ledger, e)).hexdigest() == receipt["sha256"] for e in ledger["events"]):
+            raise ValueError("请使用登记目录中的交付原件，以便核对该版本的实际审查与渠道条件")
+        if run["stage"] != "07":
+            return
+        if path.parts[:4] == ("分集", episode, "交付", "粗剪"):
+            raise ValueError("粗剪导出记录不能替代本轮审查，请交回已审成片或审查报告")
+        if not _written_review(media._file(root, receipt["path"])):
+            raise ValueError("阶段 07 须交回文字审稿，或有本轮实际审查记录的成片")
+        return
     if movie and not managed:
-        matches = [e for e in ledger["events"] if e["type"] == "review" and e["run"] == run["run_id"]
+        matches = [e for e in ledger["events"] if e["type"] == "review"
                    and e["candidate"]["path"] == receipt["path"] and e["candidate"]["sha256"] == receipt["sha256"]]
-        if not matches or matches[-1]["decided_by"] != decided_by:
+        if not matches:
+            raise ValueError("直接交影片需要本集、本版及原件位置相符的实际审查")
+        if run["stage"] == "07" and (matches[-1]["run"] != run["run_id"] or matches[-1]["decided_by"] != decided_by):
             raise ValueError("直接签核成片需要本轮、本版及定稿人相符的实际审查")
         _current_review(root, episode, ledger, matches[-1]["id"])
         return
@@ -517,12 +705,23 @@ def verify_finish(root, record, run, receipt, decided_by):
     raw = _artifact_bytes(ledger, entry)
     if len(raw) != receipt["size_bytes"] or hashlib.sha256(raw).hexdigest() != receipt["sha256"]:
         raise ValueError("交付原件与登记内容不同，请核对该版本")
-    if entry["type"] == "review" and entry["verdict"] == "approve":
-        _current_review(root, episode, ledger, entry["id"])
-    elif entry["type"] == "package":
-        reviewed = _current_review(root, episode, ledger, entry["review_id"])
-        artifact = media._file(root, receipt["path"])
-        _package_files(root, episode, entry, reviewed, artifact, raw, verify_only=True)
+    if entry["type"] == "review":
+        latest = next(e for e in reversed(ledger["events"]) if e["type"] == "review"
+                      and e["candidate"]["sha256"] == entry["candidate"]["sha256"])
+        if latest["id"] != entry["id"]:
+            raise ValueError("该成片已有新的审查结论，请使用本版最近一次报告")
+        if entry["verdict"] == "approve":
+            _current_review(root, episode, ledger, entry["id"])
+    elif entry["type"] == "retrospective":
+        _lesson(root, episode, entry)
+    elif entry["type"] in ("package", "publication"):
+        package = entry if entry["type"] == "package" else _event(ledger, entry["package_id"], "package")
+        # 仅交待签材料可以收口。标作已齐备的旧包须满足后来明确的同渠道条件。
+        if entry["type"] == "package" and package["status"] == "ready":
+            _require_clearances(package, _channel_packages(ledger, package["movie_sha256"], package["channel"]))
+        reviewed = _current_review(root, episode, ledger, package["review_id"])
+        artifact = media._file(root, _artifact_name(episode, package))
+        _package_files(root, episode, package, reviewed, artifact, _artifact_bytes(ledger, package), verify_only=True)
 
 
 def check(root, episode):
@@ -532,20 +731,32 @@ def check(root, episode):
     _, ledger = _ledger(root, episode)
     record = project.open_record(root, episode)
     runs = {r["run_id"]: r for r in record["stage_runs"]}
-    latest, packages = {}, {}
+    latest, by_digest, packages = {}, {}, {}
+    pending = []
     for event in ledger["events"]:
         run = runs.get(event["run"])
         if not run or run["stage"] != _STAGES[event["type"]] or not run["user_reply"]:
             raise ValueError("交付记录引用的阶段或用户答复不符")
+        if "basis_run" in event:
+            prior = runs.get(event["basis_run"])
+            if not prior or prior["status"] != "已完成" or prior["stage"] == "09":
+                raise ValueError("复盘引用的制作轮次无效")
         deciders = {run["final_decider"], *(r["previous"]["final_decider"] for r in run.get("revisions", []))}
         if event["decided_by"] not in deciders:
             raise ValueError("交付记录的定稿人与阶段约定不符")
         if event["type"] == "review":
             latest[event["candidate"]["path"]] = event
+            by_digest[event["candidate"]["sha256"]] = event
         elif event["type"] == "package":
-            packages[(event["channel"], event["movie_sha256"])] = event
-    pending = []
+            packages[(_channel(event["channel"]), event["movie_sha256"])] = event
+        elif event["type"] == "retrospective" and event.get("lesson"):
+            try:
+                _lesson(root, episode, event)
+            except (OSError, ValueError) as exc:
+                pending.append({"episode": episode, "task": event["id"], "reason": str(exc)})
     for item in latest.values():
+        if by_digest[item["candidate"]["sha256"]] != item:
+            continue
         if item["verdict"] != "approve":
             pending.append({"episode": episode, "task": item["version"], "reason": "本版成片尚未审为可交付"})
             continue
@@ -561,7 +772,10 @@ def check(root, episode):
             continue
         raw = _artifact_bytes(ledger, item)
         try:
-            _package_files(root, episode, item, _event(ledger, item["review_id"], "review"), folder_file, raw, verify_only=True)
+            reviewed = _current_review(root, episode, ledger, item["review_id"])
+            _require_approvals(root, episode, ledger, reviewed, item)
+            _require_clearances(item, _channel_packages(ledger, item["movie_sha256"], item["channel"]))
+            _package_files(root, episode, item, reviewed, folder_file, raw, verify_only=True)
         except (OSError, ValueError) as exc:
             pending.append({"episode": episode, "path": relative, "reason": str(exc)})
     return pending

@@ -12,6 +12,20 @@
     "label":{"type":"string","pattern":"\\S","maxLength":150},
     "id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$"},
     "sha":{"type":"string","pattern":"^[a-f0-9]{64}$"},
+    "amount":{"type":"string","pattern":"^(0|[1-9][0-9]{0,14})(\\.[0-9]{1,8})?$"},
+    "unit":{"type":"string","pattern":"^[A-Za-z0-9一-龥._-]{1,24}$"},
+    "grant":{"type":"object","additionalProperties":false,
+      "required":["id","authorization_sha256","mode"],
+      "properties":{"id":{"$ref":"#/$defs/id"},"authorization_sha256":{"$ref":"#/$defs/sha"},
+        "mode":{"enum":["pending","count","money"]},"expires_at":{"type":"string"},
+        "limit":{"$ref":"#/$defs/amount"},"unit":{"$ref":"#/$defs/unit"}},
+      "if":{"properties":{"mode":{"const":"money"}}},"then":{"required":["limit","unit"]},
+      "else":{"properties":{"limit":false,"unit":false}}
+    },
+    "quote":{"type":"object","additionalProperties":false,"required":["ceiling","basis_sha256"],
+      "properties":{"ceiling":{"$ref":"#/$defs/amount"},"basis_sha256":{"$ref":"#/$defs/sha"}}},
+    "settlement":{"type":"object","additionalProperties":false,"required":["actual","unit","evidence_sha256"],
+      "properties":{"actual":{"$ref":"#/$defs/amount"},"unit":{"$ref":"#/$defs/unit"},"evidence_sha256":{"$ref":"#/$defs/sha"}}},
     "origin":{"type":"object","additionalProperties":false,"required":["kind","task","sha256"],"properties":{
       "kind":{"enum":["image","video","music","voice"]},"task":{"$ref":"#/$defs/id"},"sha256":{"$ref":"#/$defs/sha"}
     }},
@@ -19,18 +33,25 @@
       "asset":{"$ref":"#/$defs/id"},"version":{"$ref":"#/$defs/id"},"sha256":{"$ref":"#/$defs/sha"}
     }},
     "event":{"type":"object","additionalProperties":false,"required":["outcome"],"properties":{
-      "outcome":{"enum":["dispatch","unknown","accepted","failed","recovered"]},
-      "evidence":{"$ref":"#/$defs/text"},"remote_id":{"$ref":"#/$defs/label"},"result":{"$ref":"#/$defs/asset"}
+      "payload_sha256":{"$ref":"#/$defs/sha"},"outcome":{"enum":["dispatch","unknown","accepted","failed","recovered","cancel"]},
+      "evidence":{"$ref":"#/$defs/text"},"remote_id":{"$ref":"#/$defs/label"},"result":{"$ref":"#/$defs/asset"},
+      "receipt_source":{"const":"provider_response"}
     }},
     "job":{"type":"object","additionalProperties":false,
-      "required":["request_id","key","run","origin","platform","entry","operation","budget","max_requests","authorization","status","events"],
+      "required":["request_id","key","run","origin","platform","entry","operation","budget","max_requests","status","events"],
+      "oneOf":[{"required":["authorization"],"properties":{"grant":false,"quote":false,"settlement":false,"revoked":false}},
+               {"required":["grant"],"properties":{"authorization":false}}],
       "properties":{"request_id":{"$ref":"#/$defs/sha"},"key":{"$ref":"#/$defs/id"},
         "run":{"type":"string","pattern":"^R[0-9]{3,}$"},"origin":{"$ref":"#/$defs/origin"},
         "platform":{"$ref":"#/$defs/label"},"entry":{"$ref":"#/$defs/label"},
         "operation":{"enum":["generate","upload_and_generate"]},"budget":{"$ref":"#/$defs/label"},
         "authorization":{"$ref":"#/$defs/text"},"max_requests":{"type":"integer","minimum":1,"maximum":100000},
+        "grant":{"$ref":"#/$defs/grant"},"quote":{"$ref":"#/$defs/quote"},"settlement":{"$ref":"#/$defs/settlement"},
+        "revoked":{"const":true},
+        "executor":{"type":"object","additionalProperties":false,"required":["provider","account","sha256"],
+          "properties":{"provider":{"enum":["aws-nova","replicate"]},"account":{"$ref":"#/$defs/label"},"sha256":{"$ref":"#/$defs/sha"}}},
         "inputs":{"type":"array","items":{"$ref":"#/$defs/asset"},"uniqueItems":true},
-        "status":{"enum":["prepared","awaiting_receipt","accepted","failed","recovered"]},
+        "status":{"enum":["prepared","awaiting_receipt","accepted","failed","recovered","cancelled"]},
         "events":{"type":"array","items":{"$ref":"#/$defs/event"}}
       }
     }

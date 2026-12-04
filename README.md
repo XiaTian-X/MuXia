@@ -23,6 +23,10 @@ python scripts/muxia_cli.py stage open "制作项目/旧站房" --stage 01
 
 续作时，用 `python scripts/muxia_cli.py status "制作项目/旧站房"` 查看立项进度。要看第一集的阶段和分工，在命令末尾加上 `--episode EP01`。统一入口可按故事顺序和拍摄顺序出单、回收现场批注、整理四类提示词，也可在素材到位后做选条、剪辑和成片审查。[本地安装与首集演练](CONTRIBUTING.md) · [现场、剪辑与交付](.agents/skills/muxia/references/现场剪辑与交付.md)
 
+已采用的工单可交给人工执行，也可在单独授权后交给已配置的 AWS CLI、Replicate 或 YouTube 接口。平台接入处于工程预览，真实账号与媒体验收待做。[生成与发布适配](.agents/skills/muxia/references/平台适配.md)
+
+同一轮可以由你定角色图、AI 定旁白。回到项目时，Agent 可以指出哪一条素材还没交、哪一句改过词。选条后可先预览剪辑草稿，调整镜头时长时查看会移动的声音和字幕，再决定是否写入。[分项定稿与制作衔接](docs/设计/分项定稿与制作衔接.md)
+
 ## 续作或迁移 v1.0.0 项目
 
 实拍版和 AI 全流程版保存在官方 `v1.0.0` 标签及该版发行附件中。已有项目可继续使用对应版本，也可以先用统一入口预览迁移，在新目录建立副本。[v1.0.0 发行附件](https://github.com/XiaTian-X/MuXia/releases/tag/v1.0.0) · [实拍版手册](https://github.com/XiaTian-X/MuXia/blob/v1.0.0/视频制作模板（实拍版）/README.md) · [AI 全流程版指南](https://github.com/XiaTian-X/MuXia/blob/v1.0.0/视频制作模板（AI全流程版）/SKILL.md) · [迁移步骤](CONTRIBUTING.md#从-v1-作品迁移)

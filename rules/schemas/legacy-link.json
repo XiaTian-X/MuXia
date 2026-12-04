@@ -1,0 +1,14 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "type":"object", "additionalProperties":false,
+  "required":["item","source","run","decided_by"],
+  "$defs":{"hash":{"type":"string","pattern":"^[a-f0-9]{64}$"}},
+  "properties":{
+    "item":{"$ref":"#/$defs/hash"}, "timing_item":{"$ref":"#/$defs/hash"},
+    "sync_item":{"$ref":"#/$defs/hash"}, "run":{"type":"string","pattern":"^R[0-9]{3,}$"},
+    "decided_by":{"enum":["human","ai"]},
+    "source":{"type":"string","minLength":1}, "locator":{"type":"string","minLength":1},
+    "decision_ref":{"type":"integer","minimum":1},
+    "camera":{"type":"string","minLength":1}, "take":{"type":"string","minLength":1}
+  }
+}

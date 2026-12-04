@@ -93,6 +93,9 @@ class ReleaseTests(unittest.TestCase):
                               "rules/schemas/stages.schema.json", "rules/schemas/voice-tasks.json",
                               "rules/schemas/voice-cards.json", "templates/project/声音卡.yaml",
                               "templates/episode/语音任务.yaml"}
+        expected_resources.update(f"rules/schemas/{name}.json" for name in (
+            "legacy-materials", "model-parameters", "publish", "take-notes",
+            "job-grant-local", "legacy-link", "legacy-transfer"))
         for path, folder, kind in [(public, f"MuXia-{version}", "public"), (skill, "muxia", "skill")]:
             with self.subTest(kind=kind), ZipFile(path) as archive:
                 members = archive.namelist()

@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+      },
+      "sheet": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "basis_sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "take": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "object": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+      },
+      "role": {
+        "enum": [
+          "sound",
+          "picture"
+        ]
+      },
+      "asset": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+      },
+      "version": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+      },
+      "sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "source_in_ms": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "source_out_ms": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "run_id": {
+        "type": "string",
+        "pattern": "^R[0-9]{3,}$"
+      },
+      "recorded_by": {
+        "enum": [
+          "human",
+          "ai"
+        ]
+      },
+      "comment": {
+        "type": "string",
+        "pattern": "\\S"
+      },
+      "base_sha256": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "status": {
+        "enum": [
+          "pending",
+          "applying",
+          "applied"
+        ]
+      },
+      "sync": {
+        "$ref": "media.json#/$defs/sync"
+      },
+      "merge": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^R[0-9]{3,}$"
+          },
+          "decided_by": {
+            "enum": [
+              "human",
+              "ai"
+            ]
+          },
+          "before_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "after_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        },
+        "required": [
+          "run_id",
+          "decided_by",
+          "before_sha256",
+          "after_sha256"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "sheet",
+      "basis_sha256",
+      "take",
+      "object",
+      "role",
+      "asset",
+      "version",
+      "sha256",
+      "source_in_ms",
+      "source_out_ms",
+      "run_id",
+      "recorded_by",
+      "comment",
+      "base_sha256",
+      "status"
+    ],
+    "if": {
+      "properties": {
+        "status": {
+          "const": "pending"
+        }
+      }
+    },
+    "then": {
+      "not": {
+        "required": [
+          "merge"
+        ]
+      }
+    },
+    "else": {
+      "required": [
+        "merge"
+      ]
+    }
+  }
+}

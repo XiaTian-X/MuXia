@@ -62,6 +62,7 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
           },
+          "legacy": {"$ref":"legacy-link.json"},
           "notes": {
             "type": "string",
             "pattern": "\\S"
@@ -104,6 +105,105 @@
               "sha256": {
                 "type": "string",
                 "pattern": "^[a-f0-9]{64}$"
+              },
+              "line": {
+                "type": "string",
+                "pattern": "^[\\w-]+$"
+              },
+              "line_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            "dependentRequired": {
+              "line": [
+                "line_sha256"
+              ],
+              "line_sha256": [
+                "line"
+              ]
+            },
+            "if": {
+              "required": [
+                "line"
+              ]
+            },
+            "then": {
+              "properties": {
+                "kind": {
+                  "const": "voice"
+                }
+              }
+            }
+          },
+          "layers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "asset",
+                "version",
+                "sha256"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "asset": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+                },
+                "version": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+                },
+                "sha256": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "selection": {
+                  "enum": [
+                    "picture",
+                    "sound"
+                  ]
+                },
+                "object": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+                },
+                "stream": {
+                  "enum": [
+                    "video",
+                    "image",
+                    "audio"
+                  ]
+                },
+                "source_in_ms": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "source_out_ms": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "dependentRequired": {
+                "selection": [
+                  "object"
+                ],
+                "object": [
+                  "selection"
+                ],
+                "source_in_ms": [
+                  "source_out_ms"
+                ],
+                "source_out_ms": [
+                  "source_in_ms"
+                ]
               }
             }
           }
@@ -142,6 +242,26 @@
           "version": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "source_in_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_out_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "legacy": {"$ref":"legacy-link.json"},
+          "take_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "take": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sync": {
+            "$ref": "#/$defs/sync"
           }
         },
         "required": [
@@ -149,7 +269,25 @@
           "role",
           "asset",
           "version"
-        ]
+        ],
+        "dependentRequired": {
+          "source_in_ms": [
+            "source_out_ms"
+          ],
+          "source_out_ms": [
+            "source_in_ms"
+          ],
+          "take": [
+            "take_id",
+            "source_in_ms"
+          ],
+          "take_id": [
+            "take"
+          ],
+          "sync": ["source_in_ms"]
+        },
+        "if":{"required":["sync"]},
+        "then":{"anyOf":[{"required":["take"]},{"required":["legacy"]}]}
       }
     },
     "selection_history": {
@@ -180,11 +318,32 @@
             "type": "string",
             "pattern": "^R[0-9]{3,}$"
           },
+          "decision_ref": {"type":"integer","minimum":1},
           "decided_by": {
             "enum": [
               "human",
               "ai"
             ]
+          },
+          "source_in_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_out_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "legacy": {"$ref":"legacy-link.json"},
+          "take_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "take": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "sync": {
+            "$ref": "#/$defs/sync"
           }
         },
         "required": [
@@ -194,12 +353,156 @@
           "version",
           "run_id",
           "decided_by"
-        ]
+        ],
+        "dependentRequired": {
+          "source_in_ms": [
+            "source_out_ms"
+          ],
+          "source_out_ms": [
+            "source_in_ms"
+          ],
+          "take": [
+            "take_id",
+            "source_in_ms"
+          ],
+          "take_id": [
+            "take"
+          ],
+          "sync": ["source_in_ms"]
+        },
+        "if":{"required":["sync"]},
+        "then":{"anyOf":[{"required":["take"]},{"required":["legacy"]}]}
+      }
+    },
+    "reviews": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "asset": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "run_id": {
+            "type": "string",
+            "pattern": "^R[0-9]{3,}$"
+          },
+          "stream": {
+            "enum": [
+              "audio",
+              "video",
+              "image"
+            ]
+          },
+          "reviewer": {
+            "enum": [
+              "human",
+              "ai"
+            ]
+          },
+          "decision_ref": {"type":"integer","minimum":1},
+          "decided_by": {
+            "enum": [
+              "human",
+              "ai"
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "usable",
+              "reject",
+              "retake",
+              "pending"
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "source_in_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "source_out_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "follow_up": {
+            "type": "string",
+            "pattern": "\\S"
+          },
+          "resolves": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "version",
+          "sha256",
+          "run_id",
+          "stream",
+          "reviewer",
+          "decided_by",
+          "verdict",
+          "evidence"
+        ],
+        "dependentRequired": {
+          "source_in_ms": [
+            "source_out_ms"
+          ],
+          "source_out_ms": [
+            "source_in_ms"
+          ]
+        }
       }
     }
   },
   "required": [
     "assets",
     "selections"
-  ]
+  ],
+  "$defs": {
+    "sync": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "version": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "offset_ms": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "asset",
+        "version",
+        "sha256",
+        "offset_ms"
+      ]
+    }
+  }
 }

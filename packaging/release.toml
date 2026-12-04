@@ -5,6 +5,7 @@ skill_files = [
   "agents/openai.yaml",
   "references/创作与交接.md",
   "references/现场剪辑与交付.md",
+  "references/平台适配.md",
 ]
 resources = [
   "templates/project/项目.yaml",
@@ -36,6 +37,13 @@ resources = [
   "rules/schemas/edit.json",
   "rules/schemas/delivery.json",
   "rules/schemas/jobs.json",
+  "rules/schemas/legacy-materials.json",
+  "rules/schemas/job-grant-local.json",
+  "rules/schemas/legacy-link.json",
+  "rules/schemas/legacy-transfer.json",
+  "rules/schemas/model-parameters.json",
+  "rules/schemas/publish.json",
+  "rules/schemas/take-notes.json",
 ]
 
 [public]
@@ -60,4 +68,20 @@ files = [
   "src/muxia/delivery.py",
   "src/muxia/jobs.py",
   "src/muxia/legacy.py",
+  "src/muxia/asset_review.py",
+  "src/muxia/generation.py",
+  "src/muxia/legacy_defaults.py",
+  "src/muxia/legacy_materials.py",
+  "src/muxia/manuscript.py",
+  "src/muxia/media_roots.py",
+  "src/muxia/publish.py",
+  "src/muxia/remote.py",
+  "src/muxia/subtitles.py",
+  "src/muxia/takes.py",
+  "src/muxia/work_items.py",
+  "src/muxia/new_lines.py",
+  "src/muxia/changes.py",
+  "src/muxia/legacy_transfer.py",
+  "src/muxia/job_grants.py",
+  "src/muxia/timeline.py",
 ]

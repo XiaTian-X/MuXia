@@ -3,6 +3,9 @@
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "lessons":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["episode","retrospective","text"],
+      "properties":{"episode":{"$ref":"stages.schema.json#/$defs/episode"},"retrospective":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+      "text":{"type":"string","pattern":"\\S"}}}},
     "characters": {
       "type": "object",
       "propertyNames": {
@@ -94,6 +97,8 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "verification": {"enum":["pending","verified"]},
+          "date": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
           "claim": {
             "type": "string",
             "pattern": "\\S"

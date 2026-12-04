@@ -3,17 +3,20 @@ import hashlib
 import os
 from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
+import tempfile
 from uuid import uuid4
 
 import yaml
 
 from . import project, storage
+from . import legacy_materials
 
 
 _LEDGER = '导入清单.yaml'
 _INDEX = '旧版素材索引.yaml'
 _EP = re.compile(r'(?:第([0-9]{1,4})集|EP([0-9]{1,4}))')
-_TARGET = re.compile(r'分集/(EP(?:0[1-9]|[1-9][0-9]{1,3}))/(?:剧本\.fountain|分镜\.yaml|旧版素材索引\.yaml)')
+_TARGET = re.compile(r'(?:分集/(EP(?:0[1-9]|[1-9][0-9]{1,3}))/(?:剧本\.fountain|分镜\.yaml|旧版素材索引\.yaml|旧版制作资料\.yaml)'
+                     r'|系列设定/(?:系列设定|旧版制作资料)\.yaml|立项稿\.yaml)')
 _SHA = re.compile('[a-f0-9]{64}')
 _MEDIA_ID = re.compile(r'(?:(?:SC?|V)(?P<scene>\d+)_(?P<shot>\d+)|(?:镜头|S)(?P<short>\d+))'
                        r'(?:_(?:(?P<generation>\d+)_OK|OK|v(?P<version>\d+)|adj))?', re.I)
@@ -75,7 +78,7 @@ def _rows(data, key, filename):
 
 
 def _md_fields(text):
-    return {k: _text(v) for k, v in re.findall(r'^\s*(?:-\s*)?\*\*([^*\n]+)\*\*\s*[：:]\s*([^\r\n]*)', text, re.M)}
+    return {k: _text(v) for k, v in re.findall(r'^[ \t]*(?:-[ \t]*)?\*\*([^*\n]+)\*\*[ \t]*[：:][ \t]*([^\r\n]*)', text, re.M)}
 
 
 def _table(text, required):
@@ -363,6 +366,12 @@ def _scan(source):
             raise ValueError(f'{path.name} 不是分集目录')
         members[eid] = path.name
     title = source.name
+    if kind == 'live':
+        raw = _bytes(source,'00_项目说明/项目说明.md')
+        if raw:
+            authored = _md_fields(raw.decode('utf-8-sig')).get('项目名称')
+            if authored and legacy_materials._public(authored):
+                title = authored
     if kind == 'ai':
         name = '01_内容/剧集总览/剧集总览.yaml'
         raw = _bytes(source,name)
@@ -385,7 +394,7 @@ def _scan(source):
                 title = _text(info.get('name')) or title
     if not members:
         raise ValueError('未发现可映射的正式分集。_集模板、示例和归档不会当作作品导入')
-    files, summary = {}, []
+    files, summary = legacy_materials.collect(source,kind,None), []
     for eid, old in sorted(members.items(),key=lambda item:int(item[0][2:])):
         item = _Episode(source,f'{base}/{old}',eid)
         if kind == 'ai':
@@ -394,6 +403,7 @@ def _scan(source):
             item.live()
         item.finish()
         files.update(item.files)
+        files.update(legacy_materials.collect(source,kind,eid,item.relative))
         summary.append({'episode':eid,'legacy_episode':old,'shots':len(item.shots),'assets':len(item.assets),
                         'adopted':sum(a['relation']=='adopt' for a in item.assets),'latest_version':item.latest})
         issues += [f'{eid}：{message}' for message in item.issues]
@@ -427,12 +437,72 @@ def _manifest(dest, source_id, kind):
     return doc
 
 
-def _prepare(source, dest):
+def _check_projection(dest, updates, episodes):
+    """在临时目录核对重导后的文字引用。媒体、私有配置和交付副本可离线。"""
+    from .record_pack import _PROJECT_FILES, _EPISODE_FILES
+
+    with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp).resolve()
+        names = [*_PROJECT_FILES, *(f'分集/{eid}/{name}' for eid in episodes for name in _EPISODE_FILES)]
+        for name in names:
+            if name in updates:
+                raw = updates[name]
+            elif (path := _safe(dest,name)).is_file():
+                raw = path.read_bytes()
+            elif name.endswith('/制作记录.yaml') and not path.parent.exists():
+                raw = _record_data('episode','制作记录.yaml',episode=name.split('/')[1])
+            else:
+                continue
+            target = root/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(raw)
+        project.check_project(root)
+
+
+def _projection_conflicts(dest, updates, issues):
+    groups = {}
+    for name in updates:
+        groups.setdefault(_TARGET.fullmatch(name)[1], []).append(name)
+    if None in groups:
+        # 系列设定可能被任意一集引用，与同批分集改动一起核对。
+        directory = _safe(dest,'分集')
+        ids = set(groups) - {None}
+        if directory.exists():
+            ids.update(project._episode_id(p.name) for p in directory.iterdir() if p.name.startswith('EP'))
+        batches = [(sorted(ids),list(updates))]
+    else:
+        batches = [([eid],names) for eid,names in groups.items()]
+    conflicts = set()
+    for ids, names in batches:
+        try:
+            _check_projection(dest,updates,ids)
+        except ValueError:
+            # 不把临时机路径写入可长期保存的迁移清单。
+            issues.append(f'重导后文字引用无法通过检查，保留本组现稿，请核对{"、".join(ids) or "项目"}的台词、分镜和制作依据。')
+            conflicts.update(names)
+    return conflicts
+
+
+def _registered_versions(dest):
+    """任何轮次都可能引用系列文件。暂缓、已交回和已审查的原件同样需要保留。"""
+    from .record_pack import _run_artifacts
+
+    directory = _safe(dest,'分集')
+    scopes = [None]
+    if directory.exists():
+        scopes.extend(project._episode_id(p.name) for p in directory.iterdir() if p.name.startswith('EP'))
+    return {(artifact['path'],artifact['sha256'])
+            for scope in scopes for run in project.open_record(dest,scope)['stage_runs']
+            for artifact, _, _ in _run_artifacts(run)}
+
+
+def _prepare(source, dest, *, show_diff=False):
     kind, title, episodes, issues, incoming = _scan(source)
     source_id = _hash(os.fsencode(source))
     previous = _manifest(dest,source_id,kind)
     entries = dict(previous.get('files',{}))
     changes, updates = [], {}
+    registered = None
     owned_episodes = {_TARGET.fullmatch(name)[1] for name in entries}
     collisions = set()
     if previous:
@@ -460,6 +530,8 @@ def _prepare(source, dest):
             action = 'conflict'
         elif not prior and not exists:
             action = 'add'
+        elif not prior and name == '立项稿.yaml' and local == _hash((storage.ROOT/'templates/project/立项稿.yaml').read_bytes()):
+            action = 'update'
         elif local == remote:
             action = 'unchanged' if prior else 'converged'
         elif prior and remote == prior['projection_sha256']:
@@ -469,12 +541,33 @@ def _prepare(source, dest):
             action = 'update'
         else:
             action = 'conflict'
+        if action == 'update':
+            if registered is None:
+                registered = _registered_versions(dest)
+            if (name,local) in registered:
+                action = 'conflict'
+                issues.append(f'{name} 是已登记的交回或审查原件。保留现稿，请另存新稿并核对版本。')
         changes.append({'target':name,'action':action,'base_sha256':prior['target_sha256'] if prior else None,
                         'source_sha256':remote,'target_sha256':local})
         if action != 'conflict':
             entries[name] = meta
         if action in ('add','update'):
             updates[name] = raw
+    conflicts = _projection_conflicts(dest,updates,issues) if previous and updates else set()
+    for change in changes:
+        name = change['target']
+        if name in conflicts:
+            change['action'] = 'conflict'
+            updates.pop(name)
+            if name in previous['files']:
+                entries[name] = previous['files'][name]
+            else:
+                entries.pop(name)
+        if show_diff and change['action'] == 'conflict':
+            from . import changes as comparison
+            current = (_bytes(dest,name) or b'').decode('utf-8-sig')
+            change['diff'] = comparison.lines(current,incoming[name][0].decode('utf-8-sig'),
+                                               '目标现稿/'+name,'旧版新映射/'+name)
     ledger = {'version':1,'source_id':source_id,'source_title':title,'format':kind,'episodes':episodes,
               'files':entries,'issues':issues}
     state = ('new' if not previous else 'conflicts' if any(c['action'] in ('conflict','source_removed') for c in changes)
@@ -483,10 +576,10 @@ def _prepare(source, dest):
     return result, ledger, updates, previous
 
 
-def plan_migration(source, dest):
-    """只读预览。每份源剧本、分镜、旧版素材索引分别比较。"""
+def plan_migration(source, dest, *, show_diff=False):
+    """只读预览。剧本、分镜、系列设定和旧版制作资料等分别与已导入版本比较。"""
     source, dest = _locations(source,dest)
-    result, _, _, _ = _prepare(source,dest)
+    result, _, _, _ = _prepare(source,dest,show_diff=show_diff)
     return result
 
 
@@ -524,7 +617,7 @@ def apply_migration(source, dest):
     if not dest.exists():
         result, ledger, files, _ = _prepare(source,dest)
         files['项目.yaml'] = _record_data('project','项目.yaml',project_id=str(uuid4()),title=ledger['source_title'])
-        files['立项稿.yaml'] = (storage.ROOT/'templates/project/立项稿.yaml').read_bytes()
+        files.setdefault('立项稿.yaml',(storage.ROOT/'templates/project/立项稿.yaml').read_bytes())
         for item in result['episodes']:
             eid = item['episode']
             files[f'分集/{eid}/制作记录.yaml'] = _record_data('episode','制作记录.yaml',episode=eid)
@@ -543,6 +636,8 @@ def apply_migration(source, dest):
             if not directory.exists() and not any(n.startswith(f'分集/{eid}/') for n in previous['files']):
                 prefix = f'分集/{eid}/'
                 subset = {n[len(prefix):]:updates.pop(n) for n in list(updates) if n.startswith(prefix)}
+                if not subset:
+                    continue
                 subset['制作记录.yaml'] = _record_data('episode','制作记录.yaml',episode=eid)
                 storage.publish_directory(directory,subset)
             elif directory.exists():
@@ -553,6 +648,7 @@ def apply_migration(source, dest):
             data = _bytes(dest,name)
             if (_hash(data) if data is not None else None) != expected[name]:
                 raise ValueError(f'准备导入时目标又有改动，请重新预览：{name}')
+            target.parent.mkdir(parents=True,exist_ok=True)
             storage.atomic_write(target,raw)
         if ledger != previous:
             storage.atomic_write(_safe(dest,_LEDGER),_yaml(ledger))

@@ -2,4 +2,5 @@
 # 图像例：{id: I01, kind: image, shot_ids: [SH04], exact_text: ["东站"], target: {mode: generic}}
 # 视频例：{id: V01, kind: video, shot_ids: [SH04], references: [{role: first_frame, task: I01}], target: {mode: generic}}
 # 音乐例：{id: M01, kind: music, cue_ids: [BG01], target: {mode: generic}}
+# 模型输入另填 parameters，如 {seed: 42}。接口字段依实际模型选择，改动后重新核对采用稿。
 tasks: []

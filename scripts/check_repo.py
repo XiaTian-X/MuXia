@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_release import ROOT, Source, check_links, package_contents
 
 DOCS = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/设计/工程结构与开发规范.md",
-        "docs/设计/统一创作模板重构方案.md")
+        "docs/设计/统一创作模板重构方案.md", "docs/设计/分项定稿与制作衔接.md")
 V1_TAG = "v1.0.0"
 V1_COMMIT = "c18aefef140345a67fad83b82922ef32b3cf7af0"
 V1_TEMPLATE = "视频制作模板（AI全流程版）"
@@ -109,13 +109,51 @@ def check_sources():
     print(f"源码文档、schema、包内资源与链接通过，版本 {version}", flush=True)
 
 
-def check_tests(release):
+def _offline_only(event, args):
+    if event in {'subprocess.Popen', 'os.posix_spawn', 'os.exec', 'os.system',
+                 'socket.connect', 'socket.getaddrinfo', 'socket.sendto'}:
+        raise AssertionError(f"离线回归禁止启动外部进程或访问网络：{event}")
+
+
+def _offline_cases(suite):
+    # 这些用例需要真实媒体、Git 或独立 Python 进程。新增用例默认参加，误调外部工具会报错。
+    external_modules = {'test_release', 'test_cli_sheets', 'test_cli_voice', 'test_media',
+                        'test_media_streams', 'test_speech'}
+    external_cases = {'test_parallel_add_and_record_edits', 'test_recover_actual_file_and_origin',
+                      'test_manual_roundtrip_channel_requirements_and_retro',
+                      'test_replacement_technical_failures_and_idempotent_recovery',
+                      'test_roughcut_and_changed_selected_inputs',
+                      'test_manual_external_provenance_vs_original_handoff_after_swap'}
+    for test in suite:
+        if isinstance(test, unittest.TestSuite):
+            yield from _offline_cases(test)
+        elif type(test).__module__.split('.')[-1] not in external_modules and test.id().split('.')[-1] not in external_cases:
+            yield test
+
+
+def check_offline_archives():
+    from build_release import zip_payload, write_zip, verify_zip
+    version, public, skill = package_contents(Source(ROOT))
+    with tempfile.TemporaryDirectory() as temp:
+        for kind, folder, files in [('public', 'MuXia-' + version, public), ('skill', 'muxia', skill)]:
+            path = Path(temp) / (kind + '.zip')
+            payload = zip_payload(kind, version, None, files)
+            write_zip(path, folder, payload)
+            verify_zip(path, folder, payload)
+            print(f"{kind} 临时 ZIP 核对通过，共 {len(files)} 个清单文件", flush=True)
+
+
+def check_tests(release, *, offline=False):
     # Keep the standard discovery layout checked, even if another suite still runs.
     from unittest import defaultTestLoader
     expected = {p.relative_to(ROOT).with_suffix("").as_posix().replace("/", ".")
                 for p in (ROOT / "tests").rglob("test_*.py")}
     sys.path.insert(0, str(ROOT / "src"))
     suite = defaultTestLoader.discover(str(ROOT / "tests"), top_level_dir=str(ROOT))
+    if offline:
+        total = suite.countTestCases()
+        suite = unittest.TestSuite(_offline_cases(suite))
+        print(f"离线模式另留 {total - suite.countTestCases()} 项媒体、打包或外部进程检查", flush=True)
     if not suite.countTestCases():
         raise ValueError("v2 未发现任何用例")
     result = unittest.TextTestRunner(verbosity=1).run(suite)
@@ -172,14 +210,23 @@ def check_v1():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true", help="v2 必须零跳过，并运行完整的 v1 媒体回归")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--static-only", action="store_true", help="只检查文档、母本、schema 及包内源码关联")
+    mode.add_argument("--offline", action="store_true", help="静态核对及模拟回归，禁止发起联网和外部进程")
+    mode.add_argument("--release", action="store_true", help="v2 必须零跳过，并运行完整的 v1 媒体回归")
     args = parser.parse_args()
     try:
         print(f"Python {sys.version.split()[0]} · {sys.platform}", flush=True)
         print(" · ".join(name + " " + importlib.metadata.version(name)
                          for name in ("PyYAML", "jsonschema", "referencing")), flush=True)
+        if args.offline:
+            sys.addaudithook(_offline_only)
         check_sources()
-        check_tests(args.release)
+        if args.static_only:
+            return 0
+        if args.offline:
+            check_offline_archives()
+        check_tests(args.release, offline=args.offline)
         if args.release:
             check_v1()
     except (ImportError, OSError, ValueError, KeyError, subprocess.CalledProcessError,

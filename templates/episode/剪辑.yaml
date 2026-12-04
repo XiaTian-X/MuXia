@@ -1,3 +1,7 @@
 # 用 edit handoff 取得带基础版本的工作副本。所有位置为整数毫秒，源区间左闭右开。
 timebase: ms
 placements: []
+# 字幕从剧本台词 ID 取净正文，在成片时间线上登记入出点。
+# 在手剪交接单增加 {id: S01, line: L017, start_ms: 200, end_ms: 1200}，
+# 需要跟随特定素材段时加 placement: P01。回收时核对交接的净台词。
+subtitles: []

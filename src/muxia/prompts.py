@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 
 from . import project, storage
-from .screenplay import dialogue_lines
 from .views import read_storyboard
 
 
@@ -150,17 +149,33 @@ def bind_target(snapshot, target):
 
 def load_voice(root: Path, episode: str, *, task_id=None) -> dict:
     """返回按任务 ID 索引的输入快照。单任务导出仅需该任务依赖，整集检查覆盖全部。"""
+    return _voice_inputs(root, episode, task_id, None)
+
+
+def current_voice_line(root, episode, task_id, line_id):
+    """只核对该句及其共享制作设置；此局部输入不能作为整张可采用工单。"""
+    task = _voice_inputs(root, episode, task_id, line_id)[task_id]
+    versions = line_versions(task)
+    if line_id not in versions:
+        raise ValueError(f"请指定本任务中唯一的一句台词：{line_id}")
+    return task["lines"][0], versions[line_id], task["target"]["mode"]
+
+
+def _voice_inputs(root, episode, task_id, line_id):
     eid = project._episode_id(episode)
     base = f"分集/{eid}"
     tasks, _ = task_scope(root, f"{base}/提示词/语音任务.yaml", "voice-tasks.json", task_id)
     check_other_claims(root, f"{base}/提示词/创作任务.yaml", tasks)
-    slots = [line for task in tasks for line in task.get("lines", [])]
+    slots = [line for task in tasks for line in task.get("lines", []) if line_id is None or line["line"] == line_id]
     voices = {line["voice"] for line in slots if "voice" in line}
     cards = read_voice_cards(root, voice_ids=voices if task_id else None) if voices or task_id is None else {}
     script = {}
+    facts = {}
     if slots:
-        source = _source_path(root, f"{base}/剧本.fountain")
-        script = dialogue_lines(source.read_text(encoding="utf-8-sig"), ids={line["line"] for line in slots})
+        from . import manuscript
+        ids = {line["line"] for line in slots}
+        script = manuscript.read_dialogue(root, eid, ids=ids)
+        facts = manuscript.fact_inputs(root, eid, ids)
     cue_pool = {}
     if any(task.get("cue_ids") for task in tasks):
         cue_ids = {cid for task in tasks for cid in task.get("cue_ids", [])}
@@ -171,13 +186,113 @@ def load_voice(root: Path, episode: str, *, task_id=None) -> dict:
     snapshots, claimed = {}, {}
     for task in tasks:
         tid = task["id"]
-        lines = _selected_lines(task, script, cards)
-        cues = _selected_cues(task, cue_pool, claimed, lines)
+        slots_for_task = task.get("lines", []) if line_id is None else slots
+        lines = _selected_lines({**task, "lines": slots_for_task}, script, cards)
+        for row in lines:
+            if facts.get(row["line"]):
+                row["facts"] = facts[row["line"]]
+        cues = _selected_cues(task, cue_pool, claimed, task.get("lines", []))
         target = task["target"]
-        snapshot = {key: task[key] for key in ("id", "language", "anchor", "reference", "settings", "provider") if key in task}
+        snapshot = {key: task[key] for key in ("id", "language", "anchor", "reference", "settings", "provider", "parameters") if key in task}
         snapshot.update(episode=eid, lines=lines, cues=cues)
         snapshots[tid] = bind_target(snapshot, target)
+        pending = [(row["line"], fid) for row in lines for fid, fact in row.get("facts", {}).items()
+                   if fact.get("verification") == "pending"]
+        if pending:
+            snapshot.update(ready=False, pending_facts=pending)
     return snapshots
+
+
+def line_versions(task):
+    """对单次台词真正用到的创作输入取摘要；同一任务中的同号备选不能凭编号消歧。"""
+    shared = {k: task[k] for k in ("episode", "id", "language", "anchor", "settings", "reference", "parameters") if k in task}
+    shared["target"] = {k: v for k, v in task["target"].items() if k != "basis_sha256"}
+    result, repeated = {}, set()
+    for row in task["lines"]:
+        lid = row["line"]
+        if lid in result:
+            repeated.add(lid)
+        relevant = []
+        for cue in task["cues"]:
+            ids = [cue["line"]] if "line" in cue else cue.get("line_ids", [])
+            if lid in ids:
+                relevant.append({k: v for k, v in cue.items() if k not in ("line", "line_ids")})
+        result[lid] = _checksum({"shared": shared, "line": row, "cues": relevant})
+    return {k: v for k, v in result.items() if k not in repeated}
+
+
+def adopted_line_versions(root, episode, task_id, entry):
+    """从不可变工单核对来源并读取逐句摘要；旧版没有这一段，返回 None。"""
+    from .views import voice_sheet_path, voice_sheet_source
+    path = _source_path(root, voice_sheet_path(episode, task_id, entry["sha256"]))
+    raw = path.read_bytes()
+    if (hashlib.sha256(raw).hexdigest() != entry["sha256"]
+            or voice_sheet_source(raw, episode, task_id) != entry["source_sha256"]):
+        raise ValueError("语音工单原件或来源摘要与采用记录不一致")
+    marker = raw.decode("utf-8").splitlines()[1]
+    prefix = "<!-- muxia-voice-lines "
+    if not marker.startswith(prefix):
+        return None
+    if not marker.endswith(" -->"):
+        raise ValueError("语音工单中的逐句摘要格式无效")
+    versions = json.loads(marker[len(prefix):-4])
+    if not isinstance(versions, dict) or any(not isinstance(v, str) or not re.fullmatch("[0-9a-f]{64}", v)
+                                             for v in versions.values()):
+        raise ValueError("语音工单中的逐句摘要无效")
+    return versions
+
+
+def voice_origin(root, episode, task_id, line_id, adopted_sha256):
+    """把本集一次已采用的稿件与其中唯一的台词版本绑定，可用于延迟回收的录音。"""
+    record = project.open_record(root, episode)
+    entry = next((r for r in record.get("voice_adoptions", [])
+                  if r["task"] == task_id and r["sha256"] == adopted_sha256), None)
+    if not entry:
+        raise ValueError("请指定本集该任务已采用的语音工单")
+    versions = adopted_line_versions(root, episode, task_id, entry)
+    if versions is None:
+        task = load_voice(root, episode, task_id=task_id)[task_id]
+        if task["source_sha256"] != entry["source_sha256"]:
+            raise ValueError("旧工单没有逐句摘要且原依据已经变化，只能保留其整单来源")
+        versions = line_versions(task)
+    if line_id not in versions:
+        raise ValueError(f"已采用工单无法唯一定位台词 {line_id}")
+    return {"kind": "voice", "task": task_id, "sha256": adopted_sha256,
+            "line": line_id, "line_sha256": versions[line_id]}
+
+
+def voice_origin_issue(root, episode, origin, history, cache=None):
+    """逐句素材沿用原采用凭据；旧工单间无法证实同句相等时仍按整单待核。"""
+    cache = {} if cache is None else cache
+    tid, lid, sha = origin["task"], origin["line"], origin["line_sha256"]
+    try:
+        for entry in (next(row for row in history if row["sha256"] == origin["sha256"]), history[-1]):
+            key = ("adopted", tid, entry["sha256"])
+            if key not in cache:
+                cache[key] = adopted_line_versions(root, episode, tid, entry)
+            versions = cache[key]
+            if versions is not None and versions.get(lid) != sha:
+                return f"台词 {lid} 的录音所依据的逐句版本与采用稿不同"
+            if versions is None and entry["sha256"] != origin["sha256"]:
+                return f"旧工单没有台词 {lid} 的逐句凭据，请重新核对"
+        key = ("current", tid)
+        if key not in cache:
+            try:
+                cache[key] = line_versions(load_voice(root, episode, task_id=tid)[tid])
+            except (OSError, ValueError):
+                cache[key] = None
+        if cache[key] is None:
+            key = ("current_line", tid, lid)
+            if key not in cache:
+                _, cache[key], _ = current_voice_line(root, episode, tid, lid)
+            current = cache[key]
+        else:
+            current = cache[key].get(lid)
+        if current != sha:
+            return f"台词 {lid} 的正文、声线、表演或相关依据已变，请复核这句录音"
+    except (OSError, ValueError, StopIteration) as exc:
+        return f"台词 {lid} 的录音依据待核：{exc}"
+    return None
 
 
 def _verbatim(value):
@@ -191,14 +306,17 @@ def render_voice(task: dict) -> str:
     target = task["target"]
     mode = target["mode"]
     label = {"manual": "人工录音台本", "generic": "通用语音与音效提示词", "platform": "平台语音工单"}[mode]
-    blocks = [f'# {task["episode"]} · {task["id"]} · {label}']
+    versions = json.dumps(line_versions(task), sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    blocks = [f'<!-- muxia-voice-lines {versions} -->', f'# {task["episode"]} · {task["id"]} · {label}']
+    for lid, fid in task.get("pending_facts", []):
+        blocks.append(f"事实待核　台词 {lid} 引用 {fid}，请在采用本稿或制作录音前核对依据。")
     if "language" in task:
         blocks.append("任务语言　" + task["language"])
     if "anchor" in task:
         blocks.append("时长或动作落点　" + task["anchor"])
     if mode == "platform":
-        blocks.append(f'目标　{target["platform"]} · {target["model"]} · {target["entry"]}')
-        if not task["ready"]:
+        blocks.append("目标　" + " · ".join(target[key] for key in ("platform", "model", "entry") if key in target))
+        if target.get("basis_sha256") != task["basis_sha256"]:
             if "prepared_text" not in target:
                 blocks.append("**待适配**　请先登记目标入口实际拟用的正文和核对依据。")
             elif "basis_sha256" not in target:
@@ -265,8 +383,12 @@ def render_voice(task: dict) -> str:
         blocks.append(f'参考用途（{status}）　{ref["purpose"]}' + (f" · {identity}" if identity else ""))
     if task.get("settings"):
         blocks.extend(["## 已登记设置", "\n".join("- " + item for item in task["settings"])])
-    if mode == "platform" and task["ready"]:
-        blocks.extend(["## 已核对的平台输入", "核对依据　" + target["verified_against"],
+    if task.get("parameters"):
+        blocks.extend(["## 已登记模型参数", _verbatim(json.dumps(task["parameters"], ensure_ascii=False,
+                                                          sort_keys=True, indent=2))])
+    if mode == "platform" and target.get("basis_sha256") == task["basis_sha256"]:
+        heading = "## 已核对的平台输入" if task["ready"] else "## 平台输入（关联事实待核）"
+        blocks.extend([heading, "核对依据　" + target["verified_against"],
                        _verbatim(target["prepared_text"])])
     if "provider" in task:
         provider = task["provider"]

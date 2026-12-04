@@ -116,7 +116,7 @@ python scripts/muxia_cli.py voice adopt "制作项目/旧站房" --episode EP01 
 
 只要台本可直接取走导出的 Markdown。采用时将 `--sha256` 替换为导出返回的 `sha256`。同一轮可分别采用多个任务。用语音工单完成阶段 04 也会登记该任务的采用版本。后续只改第二句的表演时保留两个台词编号，重新导出，`check` 会列出输入已变化的采用稿。重新开启已定稿的阶段按新轮次进行。
 
-创作者明确选择通用提示词时用 `target.mode: generic`。指定平台时用 `platform` 模式填写 `platform`、`model` 和实际 `entry`，可先导出待适配的交接材料。在 `target` 保存专用文字 `prepared_text` 和核对依据 `verified_against` 后再次导出。定稿方按实际入口核对本版，把这次返回的 `basis_sha256` 填回同名字段，再导出可供采用的工单。换台词、平台或专用文字都会使旧核对记录失效。专业包实际参与起草时，可按[语音任务字段](rules/schemas/voice-tasks.json)登记包摘要及读取的专题。音效任务用 `cue_ids` 引用本集分镜，由一项任务主责。
+创作者明确选择通用提示词时用 `target.mode: generic`。指定平台时用 `platform` 模式填写平台、型号和实际入口。Grok 官方 TTS 的台词工单可凭明确入口省略未提供的型号，先导出待核对的交接材料。在 `target` 保存专用文字 `prepared_text` 和核对依据 `verified_against` 后再次导出。定稿方按实际入口核对本版，把这次返回的 `basis_sha256` 填回同名字段，再导出可供采用的工单。换台词、平台或专用文字都会使旧核对记录失效。专业包实际参与起草时，可按[语音任务字段](rules/schemas/voice-tasks.json)登记包摘要及读取的专题。音效任务用 `cue_ids` 引用本集分镜，由一项任务主责。
 
 ### 携带作品记录
 
@@ -125,7 +125,12 @@ python scripts/muxia_cli.py voice adopt "制作项目/旧站房" --episode EP01 
 ```sh
 python scripts/muxia_cli.py record pack "制作项目/旧站房" --json
 python scripts/muxia_cli.py record restore "制作项目/异地续作" --archive "收到的文件/作品记录.zip"
+python scripts/muxia_cli.py check "制作项目/异地续作" --json
 ```
+
+打包和还原都会列出 `included_files`（包内文件）、`artifact_checks`（签核版本与包内文件的对照）和 `companions`（按制作登记推导的另带文件）。清单不能证明原机文件仍在。按需核对路径和摘要，尤其注意同一路径的不同历史版本。只续写剧本可以暂缺媒体。续剪或核对发布时，带齐对应的素材、成片、手剪交接原件或粗剪导出记录、渠道材料。完成现场补词但尚未挂镜时，保留清单所列的行号核对原稿。
+
+用素材索引或剪辑表完成阶段时，幕夏在本集的 `定稿原件/` 留存当时的原始字节。之后选条或调时会改变工作表，历史签核仍按原摘要核对。旧作品没有留存的版本需从原机备份查找。换机后看 `check` 返回的 `pending`，逐项处理影响本轮工作的缺件、退回和中断记录。`valid` 只表示结构和关联检查通过。
 
 ### 把分镜和批注带回作品
 
@@ -138,7 +143,7 @@ python scripts/muxia_cli.py note apply "制作项目/旧站房" --episode EP01 -
 
 ### 从四个专业任务到素材
 
-图像、视频和音乐使用本集 `提示词/创作任务.yaml`。可用 `series_refs` 引用作品 `系列设定/系列设定.yaml` 中的角色、世界观或事实依据。语音继续用 `语音任务.yaml`。主 Agent 按任务读取创作者提供的专业包，公开包携带通用母本与指南。[创作任务母本](templates/episode/创作任务.yaml) · [系列设定母本](templates/project/系列设定.yaml)
+图像、视频和音乐使用本集 `提示词/创作任务.yaml`。可用 `series_refs` 引用作品 `系列设定/系列设定.yaml` 中的角色、世界观或事实依据。语音继续用 `语音任务.yaml`。可将创作者提供的完整专业包按原目录名放到 `.agents/skills/`，与 `muxia` 并列。四个可选专业包由本机管理，公开包携带通用母本与指南。[专业包来源与 Grok 工单](.agents/skills/muxia/references/创作与交接.md#专业包与-grok-工单) · [创作任务母本](templates/episode/创作任务.yaml) · [系列设定母本](templates/project/系列设定.yaml)
 
 ```yaml
 tasks:
@@ -175,6 +180,8 @@ placements:
 
 如手剪影片要绑定本地剪辑，先在 `edit receive` 后再次执行 `edit handoff`，取得含最终选段和选条的交接原件。实际审查时把它交给 `delivery review --handoff` 并填写 `--edit-note`。独立外部影片只填写其来源与版本。换片或编辑选条后，再审相应版本。
 
+粗剪渲染器第 3 版按实际视频流取画面，排除媒体容器附带的封面。首次重新导出会生成新的版本目录，旧粗剪和签核仍可追溯。自动回收的本机下载凭据保存在 `private/生成回收/`，换设备时按原订单和原件核对。
+
 ### 从 v1 作品迁移
 
 ```sh
@@ -186,8 +193,33 @@ python scripts/muxia_cli.py migrate apply "旧制作项目/片名" "制作项目
 
 先预览集号、旧采用文件、成片版本与待确认项。首次应用到新目录，后续重导按每份文件分别比较，保留双边改稿。每集 `旧版素材索引.yaml` 记录旧文件位置和采用关系；把需要的实际媒体放回本集素材目录后，按阶段 05 与 06 登记和选用。只有能指向实际文件版本的审查证据才用于新交付。
 
+重导会保留已登记的交回稿和审查原件，并在临时目录预检改动后的文字关联。若外置台词编号、素材镜号等引用失效，受影响的一组改动列为冲突，现稿保留。系列资料一起更新时会核对所有分集。用 `migrate plan --diff` 查看差异，另存新稿、处理引用后再预览。通过旧作品目录转入原件时会重新核对对应映射。旧时码和录音编号有明确冲突时，先核对原表和实际音轨。缺少明确编号时仍需人工确认。
+
+重导时可加 `migrate plan 旧作品 新作品 --diff` 查看冲突文件的逐行差异。要把已核实的历史条目转入当前制作，按[旧资料转入示例](docs/设计/分项定稿与制作衔接.md#旧资料转入示例)逐项办理。
+
 旧作品移动到新位置后，可用 `migrate relink 新来源路径 已迁移作品路径` 按已登记的来源重新关联。该命令会核对旧项目资料与迁移基础，再更新本地关联。
 
 ## 评审与发行
 
 验证正常入口、失败后的作品状态，以及从另一工作目录启动。新 CLI 的 `--json` 提供 `api_version`、`status` 和 `data`，操作失败返回 `error`、非零退出码和标准错误诊断。涉及旧模板的兼容改动复跑对应基线。CI 配置涵盖目标操作系统，发行说明只记录实际通过的环境。提交标题沿用中文动词开头的习惯，凭据、测试工件和真实作品按现有 Git 忽略规则处理。
+
+## 分项协作、字幕和平台委托
+
+只核对源码、清单、模板、示例和文档链接时，可运行 `python scripts/check_repo.py --static-only`。需要运行虚构作品回归时用 `python scripts/check_repo.py --offline`，它核对两个临时 ZIP 并拦截网络和子进程调用，列出另留的检查数量。默认检查和发行候选检查仍包含各自的运行验收。
+
+| 需求 | 入口 |
+| --- | --- |
+| 人写对白，AI 写旁白，等两边交回再合并 | 范围变更可用 `stage rescope` 先按新范围重新开场。同一轮内用 `work assign --actor human 或 ai` 设负责人，合并项重复传 `--after 分项号` 声明依赖。`work start` 和 `work finish --artifact 相对路径` 跟踪进度。 |
+| 同轮分别定稿 | `work decide` 绑定对象、负责人、决定人和实际答复，普通分项用 `work approve` 确认交回版本。整轮沿用阶段定稿人。 |
+| 对比改稿 | `diff PROJECT --episode EP01 --kind voice --task A01` 默认比较最近采用版和当前草稿，支持另选两份导出原件。 |
+| 现场临时加词 | `note insert-line PROJECT --episode EP01 --sheet 原工作单 --id N1 --shot SH01 --line L019 --speaker 兰 --text 原词 --comment 现场原话 --after-line L017`。也可用 `--after-row` 指定原稿行号。剧本和分镜分别合并 N1 与 N1-shot。 |
+| 按选条生成剪辑表、调整时长 | `edit draft` 和 `edit retime --placement P01 --duration-ms 4000` 均先给出预览，补齐待办后以 `--apply` 加预览摘要确认。 |
+| 登记只读剧本和事实 | `script bind --sha256 摘要 --file 台词行号.yaml`，例如映射 `{L017: 12}`。用 `script facts --line L017 --fact F01` 关联事实。 |
+| 逐句录音与字幕 | 用 `media register --prompt-kind voice --prompt-task 任务号 --prompt-sha256 工单摘要 --prompt-line 台词号` 登记逐句来源。在剪辑轮用 `subtitle set` 指定台词和入出点，`subtitle export --format srt` 或 `vtt` 导出。 |
+| 回收现场镜次和审查 | `media review` 分开登记视频、音频和图片的证据。`note take` 原样登记现场意见及同步偏移，`note merge-take` 在剪辑轮次确认选段。 |
+| 阶段专项审查 | `stage review` 记录具体文件、对象、审查者、依据与结论，只登记人稿时选 `registered`。成片整版终审使用 `delivery review`。 |
+| 外置盘换机 | `media bind-root PROJECT --episode EP01 --directory 原片目录`。共享根用 `--shared`，同集多盘可指定 `--prefix`。记录包带走逻辑路径与摘要。 |
+| 合成素材和手剪时间码 | `media register --source composite --layers 层清单.yaml` 登记实际输入版本。`edit handoff --fps 25` 在毫秒原表旁列出对应帧码。 |
+| 复盘后续集 | `delivery retrospect` 的依据可选择已完成制作轮次、成片审查或实际发布回执。可登记 `--costs`、`--hypothesis` 和经本轮同意纳入系列的 `--lesson`。 |
+
+API 的模型、账号与输入映射从本机配置读取。配置样例、提交次数与中断恢复见[生成与发布适配](.agents/skills/muxia/references/平台适配.md)。

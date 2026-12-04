@@ -4,4 +4,5 @@ characters: {}
 # 地点或世界规则，例如 W01: {name: 候车室, description: 末班车停运后仍保留广播}。
 world: {}
 # 有待核实的年份等先核来源，再引用编号。例如 F01: {claim: 原文陈述, source: 来源名称, locator: 页码或段落}。
+# 核对状态可填 verification: pending 或 verified，date 用加引号的 YYYY-MM-DD。
 facts: {}

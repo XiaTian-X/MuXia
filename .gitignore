@@ -92,6 +92,11 @@ backups/
 *.[pP][tT]
 
 # 未公开的制作副本、私人资料、导出和凭据库
+# 创作者自行提供的专业 Skill 在项目内按需加载，公开仓库维护幕夏主 Skill。
+/.agents/skills/craft-image-prompts/
+/.agents/skills/craft-video-prompts/
+/.agents/skills/craft-audio-prompts/
+/.agents/skills/craft-music-prompts/
 private/
 personal/
 local/

@@ -1,11 +1,12 @@
 """文字语音工单的资料边界、定向改稿和平台核对。"""
+import hashlib
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 import yaml
 
-from muxia import project, prompts
+from muxia import jobs, project, prompts, record_pack, stages, storage, views
 
 
 class VoicePlanTest(unittest.TestCase):
@@ -179,3 +180,81 @@ class VoicePlanTest(unittest.TestCase):
         self.tasks({"id": "T", "target": {"mode": "manual"}, "lines": [{"line": "L17"}]})
         with self.assertRaisesRegex(ValueError, "链接"):
             prompts.load_voice(self.root, "EP01", task_id="T")
+
+    def test_model_exception_only_applies_to_official_grok_tts_dialogue(self):
+        self.with_dialogue()
+        rest = "https://api.x.ai/v1/tts"
+        target = {"mode": "platform", "platform": "xAI", "entry": rest}
+        task = {"id": "A", "target": target, "lines": [{"line": "L17"}]}
+        for platform, entry in (("xAI", rest), ("Grok TTS", "POST " + rest), ("grok", "wss://api.x.ai/v1/tts")):
+            self.tasks({**task, "target": {**target, "platform": platform, "entry": entry}})
+            draft = prompts.load_voice(self.root, "EP01")["A"]
+            self.assertFalse(draft["ready"])
+            self.assertIn(f"目标　{platform} · {entry}", prompts.render_voice(draft))
+        for invalid in ({"mode": "platform", "platform": "Grok"}, {"mode": "platform", "entry": rest},
+                        {**target, "entry": "API"}, {**target, "entry": "https://api.x.ai/v1/realtime"},
+                        {**target, "entry": rest + "?key=example"}, {**target, "platform": "其他平台"},
+                        {**target, "model": ""}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                storage.validate_data({"tasks": [{**task, "target": invalid}]}, "voice-tasks.json")
+        with self.assertRaisesRegex(ValueError, "model"):
+            storage.validate_data({"tasks": [{"id": "FX", "target": target, "cue_ids": ["FX1"]}]}, "voice-tasks.json")
+        for kind in ("image", "video", "music"):
+            creative = {"id": "A", "kind": kind, "target": target, "brief": "测试"}
+            if kind == "music":
+                creative["cue_ids"] = ["BGM"]
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "model"):
+                storage.validate_data({"tasks": [creative]}, "creative-tasks.json")
+            creative["target"] = {**target, "model": "已有型号"}
+            storage.validate_data({"tasks": [creative]}, "creative-tasks.json")
+
+    def test_grok_hand_off_requires_review_and_preserves_exact_entry(self):
+        self.with_dialogue()
+        def start(stage):
+            rid = stages.open_stage(self.root, stage, "EP01")["run_id"]
+            stages.answer_stage(self.root, rid, "human", "我核对测试工单", "EP01")
+            return rid
+
+        four, five = start("04"), start("05")
+        target = {"mode": "platform", "platform": "Grok", "entry": "wss://api.x.ai/v1/tts",
+                  "prepared_text": "<soft>你回来了。</soft>", "verified_against": "示例核对记录"}
+        task = {"id": "VO", "target": target, "language": "zh", "lines": [{"line": "L17"}]}
+        self.tasks(task)
+        draft = views.export_sheet(self.root, four, "voice", "EP01", task_id="VO")
+        with self.assertRaisesRegex(ValueError, "核对"):
+            stages.adopt_voice(self.root, "EP01", four, "VO", draft["sha256"], "human")
+        target["basis_sha256"] = draft["basis_sha256"]
+        self.tasks(task)
+        ready = views.export_sheet(self.root, four, "voice", "EP01", task_id="VO")
+        self.assertTrue(ready["ready"])
+        stages.adopt_voice(self.root, "EP01", four, "VO", ready["sha256"], "human")
+        params = (self.root, "EP01", five, "voice", "VO", ready["sha256"], "Grok", target["entry"],
+                  "generate", "仅登记", "模拟本次授权")
+        adapter = self.root.parent / "模拟配置.yaml"
+        self.write_yaml(adapter, {"provider": "replicate", "account": "sample", "platform": "Grok",
+                                  "entry": target["entry"], "kind": "voice", "model": "sample/voice",
+                                  "extension": "mp3", "token_env": "UNUSED"})
+        with self.assertRaisesRegex(ValueError, "独立型号"):
+            jobs.prepare(*params, adapter=adapter)
+        job = jobs.prepare(*params)
+        self.assertEqual(job["status"], "prepared")
+        with self.assertRaises(ValueError):
+            jobs.prepare(*params[:7], target["entry"] + "?query=example", *params[8:], key="K02")
+        archive = record_pack.pack_project(self.root)
+        other = self.root.parent / "搬家"
+        record_pack.restore_project(other, self.root / archive["path"])
+        self.assertEqual(jobs.list_jobs(other, "EP01")["jobs"], [job])
+        target["entry"] = "https://api.x.ai/v1/tts"
+        self.tasks(task)
+        self.assertFalse(prompts.load_voice(self.root, "EP01")["VO"]["ready"])
+        with self.assertRaisesRegex(ValueError, "核对"):
+            jobs.dispatch(self.root, "EP01", five, job["request_id"])
+
+    def test_existing_named_model_snapshot_and_sheet_keep_original_digests(self):
+        self.with_dialogue()
+        target = {"mode": "platform", "platform": "旧工具", "model": "M1", "entry": "网页"}
+        self.tasks({"id": "A", "target": target, "lines": [{"line": "L17"}]})
+        task = prompts.load_voice(self.root, "EP01")["A"]
+        self.assertEqual(task["source_sha256"], "2574189cb1350dc66cbe9d4aa3b423eeae73caf5cf8c67ded87f7e4784edb12d")
+        self.assertEqual(hashlib.sha256(prompts.render_voice(task).encode()).hexdigest(),
+                         "81fd784707a4914aee32eda64ba8876a4a04b78e649a18d88283a935b968f8e5")

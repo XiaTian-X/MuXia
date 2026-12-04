@@ -42,6 +42,7 @@
             "type":"object","additionalProperties":false,"required":["group","id"],
             "properties":{"group":{"enum":["characters","world","facts"]},"id":{"$ref":"#/$defs/id"}}
           }},
+          "parameters": {"$ref":"model-parameters.json"},
           "settings": {"type":"array", "items":{"$ref":"#/$defs/text"}},
           "provider": {"$ref":"#/$defs/provider"}
         },

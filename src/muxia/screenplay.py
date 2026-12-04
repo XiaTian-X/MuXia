@@ -4,37 +4,71 @@ import re
 
 
 LINE_MARK = re.compile(r"^\[\[line:([\w-]+)\]\]$")
-NOTE_DELIMITER = re.compile(r"\[\[|\]\]")
+NOTE_DELIMITER = re.compile(r"\[\[|\]\]|/\*|\*/")
 
 
-def _visible_lines(text: str):
-    """留下显式台词标记和正文；整行注记消失，正文中的空行仍划分段落。"""
-    depth = 0
+def _visible_rows(text):
+    """给阅读和局部回写共用同一份可见正文、物理行号与原文区间。"""
+    closing = []
     fragments = []
-    for number, line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
-        if not depth and LINE_MARK.fullmatch(line.strip()):
-            yield line
+    offset = int(text.startswith("\ufeff"))
+    for number, physical in enumerate(text[offset:].splitlines(keepends=True), 1):
+        line = physical.splitlines()[0]
+        newline = (offset + len(line), offset + len(physical))
+        if not closing and LINE_MARK.fullmatch(line.strip()):
+            yield number, line, [(offset, newline[0])], newline
+            offset = newline[1]
             continue
-        has_note = depth > 0
+        has_note = bool(closing)
         start = 0
         for token in NOTE_DELIMITER.finditer(line):
-            if token.group() == "[[":
-                if not depth:
-                    fragments.append(line[start:token.start()])
+            symbol = token.group()
+            # Fountain 删除段可含看似有效的台词编号；[[注记]] 内则允许嵌套注记。
+            if (not closing and symbol in ("[[", "/*")) or (closing and closing[-1] == "]]" and symbol == "[["):
+                if not closing:
+                    fragments.append((offset + start, offset + token.start()))
                     note_start = number
-                depth += 1
+                closing.append("]]" if symbol == "[[" else "*/")
                 has_note = True
-            elif depth:
-                depth -= 1
+            elif closing and symbol == closing[-1]:
+                closing.pop()
                 start = token.end()
-        if not depth:
-            fragments.append(line[start:])
-            visible = "".join(fragments)
+        if not closing:
+            fragments.append((offset + start, newline[0]))
+            visible = "".join(text[a:b] for a, b in fragments)
             if visible.strip() or not has_note:
-                yield visible
-            fragments.clear()
-    if depth:
-        raise ValueError(f"剧本.fountain 第 {note_start} 行的 [[注记]] 未闭合")
+                yield number, visible, fragments, newline
+            fragments = []
+        offset = newline[1]
+    if closing:
+        kind = "[[注记]]" if closing[0] == "]]" else "/*删除段*/"
+        raise ValueError(f"剧本.fountain 第 {note_start} 行的 {kind} 未闭合")
+
+
+def _visible_lines(text: str, *, numbered=False):
+    for number, line, _, _ in _visible_rows(text):
+        yield (number, line) if numbered else line
+
+
+def dialogue_end(text, lid):
+    """返回台词块最后一行的物理行号。隐藏批注和跨行表演说明沿用正文解析规则。"""
+    looking = False
+    end = None
+    for number, visible in _visible_lines(text, numbered=True):
+        value = visible.strip()
+        marker = LINE_MARK.fullmatch(value)
+        if not looking:
+            looking = bool(marker and marker[1] == lid)
+        elif end is None:
+            if value:
+                end = number
+        elif not value or marker or value.startswith("@"):
+            break
+        else:
+            end = number
+    if end is None:
+        raise ValueError(f"台词 {lid} 缺少可定位的说话人块")
+    return end
 
 
 def dialogue_lines(text: str, *, ids=None) -> dict[str, dict]:

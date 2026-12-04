@@ -60,6 +60,14 @@ class FountainNotesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "X 重复"):
             marked_lines("[[line:X]]\n@小林\n别走。\n[[line:X]]\n@林\n等。")
 
+    def test_omitted_passages_do_not_speak_or_claim_line_ids(self):
+        text = ("/*\n[[line:L1]]\n@兰\n删去的整场。\n*/\n"
+                "[[line:L1]]\n@兰\n我/*删掉\n这一段*/回来。\n"
+                "/*整行略去*/\n还有[[注记里写 /*]]一句。")
+        self.assertEqual(marked_lines(text), {"L1": "兰　我回来。\n还有一句。"})
+        with self.assertRaisesRegex(ValueError, "第 3 行.*未闭合"):
+            marked_lines("[[line:X]]\n@兰\n说完。/*未结束")
+
     def test_shooting_sheet_keeps_spoken_text_and_original_bytes(self):
         with TemporaryDirectory() as directory:
             root = Path(directory) / "清晨站台"

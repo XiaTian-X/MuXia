@@ -34,6 +34,7 @@
     "scope": {"oneOf": [{"const": "项目"}, {"$ref": "#/$defs/episode"}]},
     "round": {"type": "integer", "minimum": 1},
     "status": {"enum": ["待答", "进行中", "暂缓", "已完成"]},
+    "continued_as":{"type":"string","pattern":"^R[0-9]{3,}$"},"scope_change":{"$ref":"#/$defs/text"},
     "paused_from": {"enum": ["待答", "进行中"]},
     "question": {"$ref": "#/$defs/text"},
     "deliverable": {"$ref": "#/$defs/text"},
@@ -73,6 +74,37 @@
       "items": {"enum": ["human_work", "ai_work", "final_decider", "handoff"]}
     },
     "decided_by": {"$ref": "#/$defs/actor"},
+    "decisions": {"type":"array","items":{"type":"object","additionalProperties":false,
+      "required":["kind","object","owner","final_decider","reply","revision"],
+      "properties":{
+        "kind":{"enum":["work","line","shot","cue","image","video","music","voice","picture","sound"]},
+        "object":{"$ref":"#/$defs/text"},"owner":{"$ref":"#/$defs/actor"},
+        "final_decider":{"$ref":"#/$defs/actor"},"reply":{"$ref":"#/$defs/text"},
+        "revision":{"type":"integer","minimum":0}
+      }}},
+    "assessments":{"type":"array","items":{"type":"object","additionalProperties":false,
+      "required":["artifact","object","reviewer","verdict","evidence"],"properties":{
+        "sequence":{"type":"integer","minimum":1},
+        "filtered_copies":{"type":"array","uniqueItems":true,"items":{
+          "type":"object","additionalProperties":false,"required":["sha256","relation"],
+          "properties":{"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+                        "relation":{"enum":["filtered","uncertain"]}}}},
+        "artifact":{"$ref":"#/properties/artifact"},"object":{"$ref":"#/$defs/text"},
+        "reviewer":{"$ref":"#/$defs/actor"},"evidence":{"$ref":"#/$defs/text"},
+        "verdict":{"enum":["registered","approve","pending","revise"]}}}},
+    "work_items": {"type":"array","items":{"type":"object","additionalProperties":false,
+      "required":["id","owner","description","after","status"],"properties":{
+        "id":{"type":"string","pattern":"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"},
+        "owner":{"$ref":"#/$defs/actor"},"description":{"$ref":"#/$defs/text"},
+        "after":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+        "status":{"enum":["waiting","active","done"]},"artifact":{"$ref":"#/properties/artifact"},
+        "approval":{"type":"object","additionalProperties":false,"required":["sha256","decided_by"],
+          "properties":{"sha256":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+                        "decided_by":{"$ref":"#/$defs/actor"},"decision_ref":{"type":"integer","minimum":1}}},
+        "transfers":{"type":"array","items":{"type":"object","required":["previous","owner","reply"],
+          "additionalProperties":false,"properties":{"previous":{"$ref":"#/$defs/actor"},"owner":{"$ref":"#/$defs/actor"},"reply":{"$ref":"#/$defs/text"}}}}
+      },"if":{"properties":{"status":{"const":"done"}}},"then":{"required":["artifact"]},"else":{"properties":{"artifact":false}}
+    }},
     "artifact": {
       "type": "object", "additionalProperties": false, "required": ["path", "sha256", "size_bytes"],
       "properties": {
@@ -82,6 +114,7 @@
       }
     }
   },
+  "dependentRequired":{"continued_as":["scope_change"],"scope_change":["continued_as"]},
   "allOf": [
     {
       "if": {"properties": {"stage": {"const": "01"}}},
