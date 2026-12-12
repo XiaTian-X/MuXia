@@ -222,10 +222,12 @@ else:
         project.init_project(self.root)
         project.add_episode(self.root, 'EP01')
         form = self.root / '分集/EP01/分镜.yaml'
-        form.write_text('[]\n', encoding='utf-8')
-        with self.assertRaisesRegex(ValueError, '分镜.yaml'):
-            project.check_project(self.root)
-        self.assertEqual(form.read_bytes(), b'[]\n')
+        for raw in (b'[]\n', b'[]\r\n'):
+            with self.subTest(raw=raw):
+                form.write_bytes(raw)
+                with self.assertRaisesRegex(ValueError, '分镜.yaml'):
+                    project.check_project(self.root)
+                self.assertEqual(form.read_bytes(), raw)
 
     def test_storyboard_identity_and_provisional_audio_lines(self):
         project.init_project(self.root)

@@ -145,8 +145,8 @@ class SubtitleAndLineVersions(unittest.TestCase):
             a=synth("L017",original)
             b=synth("L018",original)
             raw = self.script.read_bytes()
-            original_text = raw.decode("utf-8-sig")
-            self.script.write_text(original_text.split("[[line:L018]]")[0], encoding="utf-8")
+            # 只移除第二句，保留首句的 BOM 和 CRLF，避免 Windows 再次转换换行。
+            self.script.write_bytes(raw.split(b"[[line:L018]]", 1)[0])
             self.assertEqual(synth("L017",original), a)
             self.assertEqual([r["task"] for r in media.check(self.root,"EP01")], [b["id"]])
             self.script.write_bytes(raw)
