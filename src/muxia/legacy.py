@@ -150,6 +150,11 @@ class _Episode:
             return None
         rel = f'{self.relative}/{path.as_posix()}'
         try:
+            legacy_materials.validate_media_source(rel,self.eid)
+        except ValueError:
+            self.issue('有媒体位置不符合旧版索引的公开范围，已略过，需在旧项目本地核对。')
+            return None
+        try:
             actual = _safe(self.source, rel)
         except ValueError:
             self.issue('有媒体指针经链接离开本集原件，需手动关联。')
