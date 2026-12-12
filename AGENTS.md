@@ -7,3 +7,9 @@
 - 每个适用阶段都先问、等待用户实际答复并按轮次登记。生成工作单、批准外部生成、取得素材、完成定稿是不同的行为。只登记人稿时保留原始字节。
 - 一次改动围绕一个可检验的结果。新增或修改阶段、写入、打包行为时补相应回归。提交前运行 `python scripts/check_repo.py`。发行候选运行 `python scripts/check_repo.py --release`，脚本从本地 `v1.0.0` 标签临时展开旧回归。缺标签时先用 `git fetch origin tag v1.0.0` 获取。分别记录实际执行和跳过的项目。
 - 公开包通过 `packaging/` 清单构建。作品、私人 Skill ZIP、媒体、凭据和开发机绝对路径留在本地。提交、推送、打标签和发布分别按请求执行。
+
+## 采用规夏 README 规范
+
+审查或修改根目录 `README.md` 时，先读取[规夏 README 规范固定副本](docs/standards/guixia/project-readme.md)并核对其 SHA-256 为 `23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4`。副本缺失、不可读或校验不符时，规夏符合性记为「待确认」，并说明原因。审查按规则、证据、结论和建议逐项记录，标明实际检查范围。
+
+本项目采用规夏的 [`docs/project-readme.md`](https://github.com/XiaTian-X/GuiXia/blob/bf82acb772fc4686289cfed02d87ea21fb8f68d9/docs/project-readme.md)。来源仓库为 [规夏 GuīXià](https://github.com/XiaTian-X/GuiXia)，固定 Git 提交为 `bf82acb772fc4686289cfed02d87ea21fb8f68d9`。
