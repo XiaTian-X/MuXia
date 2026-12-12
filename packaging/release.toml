@@ -44,6 +44,8 @@ resources = [
   "rules/schemas/model-parameters.json",
   "rules/schemas/publish.json",
   "rules/schemas/take-notes.json",
+  "rules/schemas/identity.json",
+  "rules/schemas/identity-local.json",
 ]
 
 [public]
@@ -55,6 +57,7 @@ files = [
   "src/muxia/cli.py",
   "src/muxia/storage.py",
   "src/muxia/project.py",
+  "src/muxia/identity.py",
   "src/muxia/record_pack.py",
   "src/muxia/stages.py",
   "src/muxia/views.py",

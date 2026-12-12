@@ -21,6 +21,21 @@ def _episode_id(value: str) -> str:
     return value
 
 
+def episode_ids(root: Path) -> list[str]:
+    """只列正式分集，创建中的临时目录不参与身份与作品检查。"""
+    directory = storage.safe_target(root, '分集')
+    if directory != directory.resolve():
+        raise storage.RecordError(f'分集管理目录不可使用链接：{directory}')
+    slots = []
+    if os.path.lexists(directory):
+        for child in directory.iterdir():
+            if child.name.startswith('EP'):
+                slots.append(_episode_id(child.name))
+                if not child.is_dir() or child.is_symlink():
+                    raise storage.RecordError(f'分集入口应为实际分集目录，不能使用链接：{child}')
+    return sorted(slots, key=lambda eid: int(eid[2:]))
+
+
 def _record_path(root: Path, episode) -> Path:
     relative = '项目.yaml' if episode is None else f'分集/{_episode_id(episode)}/制作记录.yaml'
     path = storage.safe_target(root, relative)
@@ -119,10 +134,13 @@ def project_lock(root: Path):
 
 
 def add_episode(root: Path, episode: str) -> dict:
+    from . import identity
     root = storage.project_location(root)
     eid = _episode_id(episode)
     with project_lock(root):
         path = _record_path(root, eid)
+        if not path.parent.exists() and eid in identity.reserved(root):
+            raise storage.RecordError(f'{eid} 已登记永久身份，请恢复原集或另选集号')
         record = storage.read_yaml(storage.ROOT / 'templates/episode/制作记录.yaml')
         record['episode'] = eid
         _validate_record(record, path, eid)
@@ -152,9 +170,9 @@ def edit_record(root: Path, episode, mutate):
         return result
 
 
-def check_project(root: Path, episode=None) -> dict:
+def check_project(root: Path, episode=None, *, packing=False) -> dict:
     """逐一验证实际管理目录及已存在的计划文件；不建立或修补文件。"""
-    from . import creative, delivery, field_notes, jobs, legacy_materials, manuscript, media, prompts, publish
+    from . import creative, delivery, field_notes, identity, jobs, legacy_materials, manuscript, media, prompts, publish
     from .stages import pending_reviews
     from .work_items import pending_handoffs
     from .views import read_brief, read_storyboard, shot_lines, source_file, voice_sheet_path, voice_sheet_source
@@ -172,25 +190,12 @@ def check_project(root: Path, episode=None) -> dict:
     brief = source_file(root, '立项稿.yaml')
     if os.path.lexists(brief):
         read_brief(brief)
-    if episode is not None:
-        ids = [_episode_id(episode)]
-    else:
-        directory = storage.safe_target(root, '分集')
-        if directory != directory.resolve():
-            raise storage.RecordError(f'分集管理目录不可使用链接：{directory}')
-        ids = []
-        if os.path.lexists(directory):
-            for child in directory.iterdir():
-                # 创建中的临时目录不会成为制作集，也不会被只读查询收录。
-                if child.name.startswith('EP'):
-                    ids.append(_episode_id(child.name))
-                    if not child.is_dir():
-                        raise storage.RecordError(f'分集入口应为分集目录：{child}')
-        ids.sort(key=lambda eid: int(eid[2:]))
+    ids = [_episode_id(episode)] if episode is not None else episode_ids(root)
     if not ids:
         prompts.read_voice_cards(root)
     generation_jobs = []
     pending = pending_reviews(project, root)
+    pending.extend(identity.check(root, ids, episode=episode, packing=packing))
     pending.extend(pending_handoffs(root,project))
     for eid in ids:
         record = _load_record(root, eid)

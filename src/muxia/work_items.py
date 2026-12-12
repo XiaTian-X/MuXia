@@ -11,7 +11,7 @@ def _require_original(root, record, run, item):
     key, artifact = item['id'], item['artifact']
     if needs_approval(run,item):
         raise ValueError(f'请先由分项定稿人确认 {key} 交回的版本')
-    actual = stages._artifact_record(root,artifact['path'],record.get('episode'),run['stage'])
+    actual = stages._artifact_record(root,artifact['path'],record.get('episode'),run['stage'],existing=True)
     if actual != artifact:
         raise ValueError(f'分项 {key} 的交回原件已变更，请恢复交回版本或另开一轮改稿')
 

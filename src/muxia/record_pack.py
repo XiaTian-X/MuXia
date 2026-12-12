@@ -11,7 +11,7 @@ import zlib
 
 import yaml
 
-from . import project, storage
+from . import identity, project, storage
 
 
 _MANIFEST = '交接清单.json'
@@ -38,11 +38,11 @@ _SUBTITLE = re.compile(r'分集/(EP[0-9]{2,4})/工作单/字幕/字幕-([a-f0-9]
 _V4_FILES = {_PUBLISH, _OLD_SERIES, _OLD_EPISODE, _OLD_INDEX, '字幕文件'}
 _VOICE_SHEET = re.compile(r'分集/(EP[0-9]{2,4})/工作单/语音/([A-Za-z0-9][A-Za-z0-9_-]{0,63})/([a-f0-9]{64})\.md')
 _CREATIVE_SHEET = re.compile(r'分集/(EP[0-9]{2,4})/工作单/创作/(image|video|music)/([A-Za-z0-9][A-Za-z0-9_-]{0,63})/([a-f0-9]{64})\.md')
-_PROJECT_FILES = ('项目.yaml', '立项稿.yaml', _VOICE_CARDS, _SERIES, _OLD_SERIES)
+_PROJECT_FILES = ('项目.yaml', '立项稿.yaml', _VOICE_CARDS, _SERIES, _OLD_SERIES, identity.FILE)
 _EPISODE_FILES = ('制作记录.yaml', '分镜.yaml', '剧本.fountain', _VOICE_TASKS,
                   _CREATIVE_TASKS, _FIELD_NOTES, _MEDIA, _EDIT, _DELIVERY, _JOBS, _PUBLISH, _OLD_EPISODE, _OLD_INDEX)
 _V3_FILES = {_SERIES, _CREATIVE_TASKS, _FIELD_NOTES, _MEDIA, _EDIT, _DELIVERY, _JOBS, '创作工单'}
-_STRICT_SCHEMAS = {_VOICE_CARDS: 'voice-cards.json', _VOICE_TASKS: 'voice-tasks.json',
+_STRICT_SCHEMAS = {identity.FILE: 'identity.json', _VOICE_CARDS: 'voice-cards.json', _VOICE_TASKS: 'voice-tasks.json',
                    _SERIES: 'series.json', _MEDIA: 'media.json', _EDIT: 'edit.json',
                    _CREATIVE_TASKS: 'creative-tasks.json'}
 _PRIVATE_DIRS = {'private', 'personal', 'local', '私密', '私人资料', '制作项目',
@@ -346,6 +346,11 @@ def _sheet_scope(files, project_id, *, archive_version=None):
     version = 1
     for name, raw in files.items():
         kind, episode = _member_type(name)
+        if kind == identity.FILE:
+            registered = identity.validate(storage.parse_yaml(raw,name),project_id)
+            if any(f'分集/{slot}/制作记录.yaml' not in files for slot in registered):
+                raise ValueError('身份表中已有永久编号的分集缺少制作记录')
+            version = 6
         if (kind in ('项目.yaml','制作记录.yaml',_JOBS,_FIELD_NOTES,_EDIT,_MEDIA)
                 and _v5_fields(kind,storage.parse_yaml(raw,name))):
             version = max(version,5)
@@ -589,7 +594,7 @@ def _carry_review_copies(files, filtered, *, legacy=False):
 def pack_project(root: Path) -> dict:
     root = storage.project_location(root)
     with project.project_lock(root):
-        checked = project.check_project(root)
+        checked = project.check_project(root, packing=True)
         names = [*_PROJECT_FILES, *(f'分集/{eid}/{name}' for eid in checked['episodes']
                                   for name in _EPISODE_FILES)]
         files = {}
@@ -676,7 +681,7 @@ def _read_package(path):
     required = {'format', 'version', 'project_id', 'files'}
     if (not isinstance(manifest, dict) or not required <= manifest.keys()
             or manifest['format'] != _FORMAT or type(manifest['version']) is not int
-            or manifest['version'] not in (1, 2, 3, 4, 5)
+            or manifest['version'] not in (1, 2, 3, 4, 5, 6)
             or manifest.keys() - required - ({'filtered_sources'} if manifest['version'] >= 3 else set())):
         raise ValueError('不支持的作品记录包格式或版本')
     if not isinstance(manifest['files'], dict) or set(manifest['files']) != set(files):
@@ -689,6 +694,8 @@ def _read_package(path):
     claims, minimum = _sheet_scope(portable, manifest['project_id'], archive_version=manifest['version'])
     if minimum > manifest['version']:
         raise ValueError(f'记录包成员或字段要求格式版本 {minimum}')
+    if manifest['version'] == 6 and identity.FILE not in portable:
+        raise ValueError('第 6 版记录包缺少分集身份表')
     _verify_sheets(portable, claims)
     filtered = manifest.get('filtered_sources', {})
     if not isinstance(filtered, dict) or any(

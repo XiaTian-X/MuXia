@@ -1,0 +1,2 @@
+# 固定副本按原始字节校验，Windows 检出时也保留 LF。
+/docs/standards/guixia/project-readme.md text eol=lf

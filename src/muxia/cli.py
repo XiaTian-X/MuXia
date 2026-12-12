@@ -49,6 +49,12 @@ def _parser():
         command.add_argument("--json", action="store_true")
     ep = top.add_parser("episode", help="管理分集").add_subparsers(dest="action", required=True)
     _leaf(ep, "add", "新增一个分集", episodes="required")
+    _leaf(ep, "identity", "核对一集的永久编号、展示号和本机位置", episodes="required")
+    plan = _leaf(ep, "identity-plan", "只读预览分集登记、调序或位置重绑", episodes="none")
+    plan.add_argument("--labels", type=Path, help="全部实际集号到展示号的 YAML 映射")
+    plan.add_argument("--rebind", action="store_true", help="核实是原集后，预览重绑本机目录")
+    apply = _leaf(ep, "identity-apply", "按已核对的完整预览确认分集身份", episodes="none")
+    apply.add_argument("--ticket", required=True, type=Path, help="identity-plan 输出的预览文件")
     _leaf(top, "status", "读取当前范围的阶段分工和待办")
     _leaf(top, "check", "只读校验作品和分集记录")
     record = top.add_parser("record", help="交接作品记录包").add_subparsers(dest="action", required=True)
@@ -267,9 +273,22 @@ def _dispatch(args):
         if args.action == "pack":
             return record_pack.pack_project(root)
         return record_pack.restore_project(root, args.archive)
-    episode = args.episode
     if args.command == "episode":
-        return project.add_episode(root, episode)
+        from . import identity, storage
+        if args.action == "add":
+            return project.add_episode(root, args.episode)
+        if args.action == "identity":
+            return identity.current(root, args.episode)
+        if args.action == "identity-plan":
+            labels = storage.read_yaml(args.labels) if args.labels else None
+            if args.labels and labels is None:
+                raise UsageError("展示号文件为空，请填写完整映射或省略 --labels")
+            return identity.plan(root, labels, rebind=args.rebind)
+        ticket = storage.read_yaml(args.ticket)
+        if isinstance(ticket, dict) and ticket.get("api_version") == 1 and ticket.get("status") == "ok":
+            ticket = ticket.get("data")
+        return identity.apply(root, ticket)
+    episode = args.episode
     if args.command == "job":
         from . import jobs
         if args.action == "list":
@@ -294,7 +313,11 @@ def _dispatch(args):
             return jobs.reconcile(root, episode, args.run, args.request, args.outcome, args.evidence, remote_id=args.remote_id)
         return jobs.recover(root, episode, args.run, args.request, args.asset, args.version)
     if args.command == "status":
-        return project.open_record(root, episode)
+        from . import identity
+        result = project.open_record(root, episode)
+        if overview := identity.overview(root, episode):
+            result["episode_identity"] = overview
+        return result
     if args.command == "check":
         return project.check_project(root, episode)
     if args.command == "export":
@@ -453,6 +476,9 @@ def _show(command, data):
         print("已恢复作品 " + data["project_id"])
     elif "stage_runs" in data:
         print(data.get("episode") or data.get("title", "作品"))
+        labels = {"bound":"已核对", "needs_rebind":"待重绑", "missing":"原集缺失", "unregistered":"待补号"}
+        for slot, row in data.get("episode_identity", {}).get("episodes", {}).items():
+            print(f'目录 {slot} · 展示 {row.get("label", "未登记")} · {labels[row["status"]]}')
         if not data["stage_runs"]:
             print("此范围尚未开启阶段。")
         for run in data["stage_runs"]:

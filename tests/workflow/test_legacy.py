@@ -275,6 +275,40 @@ class LegacyImport(unittest.TestCase):
         self.assertIn('+我在门前。',change(show_diff=True)['diff'])
         self.assertEqual(current.read_text(encoding='utf-8'),'我在车站。')
 
+    def test_private_media_is_omitted_before_planning_and_other_records_still_move(self):
+        from muxia import record_pack
+
+        source, ep, _, _ = self.ai()
+        marker = '虚构专用参考.mp4'
+        state = storage.read_yaml(ep/'状态.yaml')
+        state['shots'][0]['adopt'] = '资产\\私人资料\\' + marker
+        self.write(ep/'状态.yaml',state)
+        private = ep/'资产/私人资料'/marker
+        private.parent.mkdir()
+        private.write_bytes(b'fixture')
+
+        plan = legacy.plan_migration(source,self.dest)
+        self.assertFalse(self.dest.exists())
+        episode = plan['episodes'][0]
+        self.assertEqual((episode['shots'],episode['adopted']),(1,0))
+        self.assertTrue(any('公开范围' in issue for issue in plan['issues']))
+        self.assertNotIn(marker,str(plan))
+        applied = legacy.apply_migration(source,self.dest)
+        self.assertEqual(applied['episodes'],plan['episodes'])
+        self.assertEqual(applied['issues'],plan['issues'])
+
+        handoff = record_pack.pack_project(self.dest)
+        restored = self.work/'换机'
+        record_pack.restore_project(restored,self.dest/handoff['path'])
+        folder = restored/'分集/EP01'
+        board = storage.read_yaml(folder/'分镜.yaml')
+        self.assertEqual(board['shots'][0]['id'],'SH07')
+        index = storage.read_yaml(folder/'旧版素材索引.yaml')
+        self.assertEqual(len(index['assets']),episode['assets'])
+        self.assertTrue(any(row['source'].endswith('/场景三候选.mp4') for row in index['assets']))
+        self.assertTrue(all(marker.encode() not in path.read_bytes() for path in restored.rglob('*.yaml')))
+        self.assertEqual(private.read_bytes(),b'fixture')
+
     def test_ai_plan_adopt_and_safe_reimport(self):
         source,ep,script,board=self.ai()
         extra=source/'private/不交付.txt';extra.parent.mkdir();extra.write_text('敏感测试',encoding='utf-8')

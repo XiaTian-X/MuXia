@@ -528,6 +528,25 @@ def collect(source,fmt,scope,base=None):
     return files
 
 
+def _index_text(text):
+    return _public(text) and not _PRIVATE_FIELD.search(text)
+
+
+def validate_media_source(source,episode):
+    """预览旧素材与读取已迁入索引时，按同一公开范围和分集校验位置。"""
+    if not _index_text(source):
+        raise ValueError('旧版素材引用无效')
+    path=PurePosixPath(source)
+    if (path.as_posix()!=source or PureWindowsPath(source).anchor or '\\' in source
+            or len(path.parts)<4 or path.parts[0] not in ('02_执行','03_分集')
+            or path.parts[2] not in ('资产','成片','素材','音频','AI生成素材')
+            or any(p.startswith('.') or ':' in p or p.casefold() in ('local','private','personal','私密') for p in path.parts)):
+        raise ValueError('旧版素材位置须为旧作品中本集的媒体相对路径')
+    m=_EP.fullmatch(path.parts[1])
+    if not m or f'EP{int(m[1] or m[2]):02d}'!=episode:
+        raise ValueError('旧版素材索引含其他分集的引用')
+
+
 def validate_index(data,episode):
     """仅允许旧版的公开、集内媒体位置与版本关系；无本机来源根，原始文件仍另行交接。"""
     from . import project
@@ -536,11 +555,9 @@ def validate_index(data,episode):
             or data['episode']!=episode or not isinstance(data['shot_ids'],dict)
             or not all(isinstance(data[k],list) for k in ('assets','versions'))):
         raise ValueError('旧版素材索引格式或分集错误')
-    def safe_text(txt):
-        return isinstance(txt,str) and _public(txt) and not _PRIVATE_FIELD.search(txt)
-    if data['latest_version'] is not None and not safe_text(data['latest_version']):
+    if data['latest_version'] is not None and not _index_text(data['latest_version']):
         raise ValueError('旧版采用版本不能携带本机绑定')
-    if not all(safe_text(k) and safe_text(v) for k,v in data['shot_ids'].items()):
+    if not all(_index_text(k) and _index_text(v) for k,v in data['shot_ids'].items()):
         raise ValueError('旧版镜号映射无效')
     for group in ('assets','versions'):
         for row in data[group]:
@@ -548,23 +565,15 @@ def validate_index(data,episode):
             optional={'old_shot','role','shot','camera','take','needs_confirmation','generation','media_version'} if group=='assets' else set()
             if not isinstance(row,dict) or not required<=row.keys() or row.keys()-required-optional:
                 raise ValueError('旧版素材索引条目有不受支持的字段')
-            if type(row['present']) is not bool or not safe_text(row['source']):
+            if type(row['present']) is not bool:
                 raise ValueError('旧版素材引用无效')
-            path=PurePosixPath(row['source'])
-            if (path.as_posix()!=row['source'] or PureWindowsPath(row['source']).anchor or '\\' in row['source']
-                    or len(path.parts)<4 or path.parts[0] not in ('02_执行','03_分集')
-                    or path.parts[2] not in ('资产','成片','素材','音频','AI生成素材')
-                    or any(p.startswith('.') or ':' in p or p.casefold() in ('local','private','personal','私密') for p in path.parts)):
-                raise ValueError('旧版素材位置须为旧作品中本集的媒体相对路径')
-            m=_EP.fullmatch(path.parts[1])
-            if not m or f'EP{int(m[1] or m[2]):02d}'!=episode:
-                raise ValueError('旧版素材索引含其他分集的引用')
+            validate_media_source(row['source'],episode)
             if 'relation' in row and row['relation'] not in ('candidate','registered','adopt'):
                 raise ValueError('旧版采用关系无效')
             if 'needs_confirmation' in row and type(row['needs_confirmation']) is not bool:
                 raise ValueError('旧版待确认标记无效')
             if 'generation' in row and (type(row['generation']) is not int or row['generation'] < 0):
                 raise ValueError('旧版素材代次无效')
-            if not all(safe_text(v) for k,v in row.items() if k not in ('source','present','generation','needs_confirmation')):
+            if not all(_index_text(v) for k,v in row.items() if k not in ('source','present','generation','needs_confirmation')):
                 raise ValueError('旧版素材描述含私密信息或类型无效')
     return data

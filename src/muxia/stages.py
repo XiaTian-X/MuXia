@@ -377,7 +377,7 @@ def resume_stage(root: Path, run_id, episode=None):
     return project.edit_record(root, episode, resume)
 
 
-def _artifact_record(root, artifact, episode, stage):
+def _artifact_record(root, artifact, episode, stage, *, existing=False):
     if not isinstance(artifact, (str, Path)):
         raise ValueError('产物须为作品目录内的相对路径')
     target = storage.safe_target(root, os.fspath(artifact)).resolve()
@@ -386,9 +386,12 @@ def _artifact_record(root, artifact, episode, stage):
     if not target.is_file():
         raise ValueError(f'产物不是已存在的普通文件：{relative}')
     management_files = [Path(root) / '项目.yaml', Path(root) / '.muxia.lock']
+    if not existing:
+        from . import identity
+        management_files.extend(Path(root) / name for name in (identity.FILE, identity.LOCAL))
     if episode:
         management_files.append(Path(root) / '分集' / episode / '制作记录.yaml')
-    if any(target.samefile(path) for path in management_files):
+    if any(path.is_file() and target.samefile(path) for path in management_files):
         raise ValueError('项目管理文件不能作为本轮产物，请提供实际交回的作品文件')
     with target.open('rb') as stream:
         before = os.fstat(stream.fileno())
@@ -510,7 +513,7 @@ def finish_stage(root: Path, run_id, artifact, episode=None, decided_by=None):
             raise ValueError(f'实际定稿人与本轮约定不符，约定为 {run["final_decider"]}')
         if any(item['status'] != 'done' for item in run.get('work_items', [])):
             raise ValueError('本轮还有尚未交回的分项，请先核对交接')
-        receipt = _artifact_record(root, artifact, episode, run['stage'])
+        receipt = _artifact_record(root, artifact, episode, run['stage'], existing=run['status'] == '已完成')
         if run['status'] == '已完成':
             if receipt == run['artifact']:
                 return run
