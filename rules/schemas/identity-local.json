@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type":"object", "additionalProperties":false,
+  "required":["schema_version","project_id","revision","history_sha256","locations","ticket_sha256"],
+  "properties":{
+    "schema_version":{"const":1},
+    "project_id":{"type":"string","minLength":1},
+    "revision":{"type":"integer","minimum":1},
+    "history_sha256":{"$ref":"identity.json#/$defs/sha256"},
+    "locations":{
+      "type":"object","minProperties":1,"propertyNames":{"$ref":"identity.json#/$defs/slot"},
+      "additionalProperties":{"$ref":"identity.json#/$defs/sha256"}
+    },
+    "ticket_sha256":{"$ref":"identity.json#/$defs/sha256"}
+  }
+}

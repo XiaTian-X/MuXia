@@ -444,12 +444,16 @@ def _manifest(dest, source_id, kind):
 
 def _check_projection(dest, updates, episodes):
     """在临时目录核对重导后的文字引用。媒体、私有配置和交付副本可离线。"""
+    from . import identity
     from .record_pack import _PROJECT_FILES, _EPISODE_FILES
 
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp).resolve()
         names = [*_PROJECT_FILES, *(f'分集/{eid}/{name}' for eid in episodes for name in _EPISODE_FILES)]
         for name in names:
+            if name == identity.FILE:
+                # 预检可能只展开一集，原作品的全部身份在外层核对。
+                continue
             if name in updates:
                 raw = updates[name]
             elif (path := _safe(dest,name)).is_file():
@@ -511,8 +515,17 @@ def _prepare(source, dest, *, show_diff=False):
     owned_episodes = {_TARGET.fullmatch(name)[1] for name in entries}
     collisions = set()
     if previous:
+        from . import identity
+        reserved = identity.reserved(dest)
         for item in episodes:
             eid = item['episode']
+            if eid in reserved:
+                try:
+                    identity.current(dest,eid)
+                except (ValueError, OSError):
+                    collisions.add(eid)
+                    issues.append(f'{eid} 已登记永久身份，请先恢复原集并核对本机位置再重导。')
+                    continue
             if eid not in owned_episodes and _safe(dest,f'分集/{eid}').exists():
                 # 上次在创建分集目录后中断时，所有迁移对象已经一起原子发布。
                 belongs = all(_bytes(dest,name) == raw for name,(raw,_) in incoming.items()

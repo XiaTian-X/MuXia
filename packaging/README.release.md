@@ -15,6 +15,8 @@ python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
 
 开场命令保存项目级立项问题，等创作者的实际答复再开始。纯文字工作可以直接使用[创作与交接指南](.agents/skills/muxia/references/创作与交接.md)。独立专业提示词包由使用者另行提供。作品记录、原片和生成素材保存在自己的制作目录。
 
+系列需要调序时，先用 `episode identity-plan` 预览分集登记或展示号变化，核对后用 `episode identity-apply` 确认。日常制作继续使用原目录号。带永久编号的作品使用第 6 版记录包，换机后核对原集，再用 `--rebind` 预览位置绑定并确认。
+
 ## 从台词生成配音工单
 
 从空白起稿时可先取用剧本母本。将带台词编号的工作稿放在本集 `剧本.fountain`，用语音任务母本填写本集 `提示词/语音任务.yaml`。角色需要统一声线时，可填写作品的 `系列设定/声音卡.yaml`。[剧本母本](templates/episode/剧本.fountain) · [语音任务母本](templates/episode/语音任务.yaml) · [声音卡母本](templates/project/声音卡.yaml)
