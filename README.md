@@ -6,13 +6,7 @@
 
 幕夏 MùXià 是一套由 Agent 协助的视频创作模板。你可以从一句想法或已有剧本开始，每一步决定自己做、与 AI 分工，或委托 AI 独立完成。同一集可以实拍人物、生成空镜、自己录旁白，再用同一份分镜和剪辑表把它们接起来。
 
-## 许可
-
-夏 Xià 对幕夏的原创代码、文档、模板、规则、主 Skill、测试和配套工具采用《允夏宽松许可证》。本项目随附基准版 `2026.12.12`，接收者可对本次授权的内容完整选用该版或同一协议的任一后续正式版。[许可全文](LICENSE.md) · [授权范围与选版声明](PROJECT-RIGHTS.md) · [主 Skill 与 Git 钩子授权补充](DISTRIBUTION.md)
-
-幕夏标识 r1 由夏 Xià 单独授权展示。本页采用《允夏品牌标识展示许可证》`2026.12.12`。在标识使用声明确定的范围内，接收者可完整选用该版或同一协议的任一后续正式版。[图样来源](https://github.com/XiaTian-X/xia-logo/tree/995827067f4b7fc45d83517e84de0846dcfe5d97/muxia/releases/r1) · [标识使用声明](https://github.com/XiaTian-X/xia-logo/blob/6956e82be53fcbc9f6db488017f78422436dbae6/README.md#使用声明) · [标识许可全文](https://github.com/XiaTian-X/xia-logo/blob/6956e82be53fcbc9f6db488017f78422436dbae6/LICENSE.md)
-
-规夏规范副本和第三方依赖沿用各自的使用条件。[规夏规范来源与采用方式](https://github.com/XiaTian-X/GuiXia/blob/bf82acb772fc4686289cfed02d87ea21fb8f68d9/docs/README.md#其他项目怎么采用)
+[开始第一集](#开始第一集) · [制作与交接](#制作与交接) · [续作或迁移 v1.0.0 项目](#续作或迁移-v100-项目) · [在本地使用 Git](#在本地使用-git) · [许可](#许可)
 
 ## 开始第一集
 
@@ -65,8 +59,18 @@ python scripts/muxia_cli.py status "制作项目/旧站房" --episode EP01
 
 首次克隆后，在仓库根目录启用提交前检查。检查需要 Python 3，会拦截被强制暂存的忽略文件及常见明文密钥。
 
+启用前，先用 `git config --show-origin --get core.hooksPath` 查看当前配置。若未设置，请检查默认的 `.git/hooks/` 目录。下面的命令会覆盖本仓库的 `core.hooksPath` 设置，改用 `.githooks/`。Git 将不再自动运行原目录中的钩子。
+
 ```sh
 git config --local core.hooksPath .githooks
 ```
 
 提交前可用 `git diff --cached` 核对即将提交的内容。
+
+## 许可
+
+夏 Xià 对幕夏的原创代码、文档、模板、规则、主 Skill、测试和配套工具采用《允夏宽松许可证》。本项目随附基准版 `2026.12.12`，接收者可对本次授权的内容完整选用该版或同一协议的任一后续正式版。[许可全文](LICENSE.md) · [授权范围与选版声明](PROJECT-RIGHTS.md) · [主 Skill 与 Git 钩子授权补充](DISTRIBUTION.md)
+
+幕夏标识 r1 由夏 Xià 单独授权展示。本页采用《允夏品牌标识展示许可证》`2026.12.12`。在标识使用声明确定的范围内，接收者可完整选用该版或同一协议的任一后续正式版。[图样来源](https://github.com/XiaTian-X/xia-logo/tree/995827067f4b7fc45d83517e84de0846dcfe5d97/muxia/releases/r1) · [标识使用声明](https://github.com/XiaTian-X/xia-logo/blob/6956e82be53fcbc9f6db488017f78422436dbae6/README.md#使用声明) · [标识许可全文](https://github.com/XiaTian-X/xia-logo/blob/6956e82be53fcbc9f6db488017f78422436dbae6/LICENSE.md)
+
+规夏规范副本和第三方依赖沿用各自的使用条件。[规夏规范来源与采用方式](https://github.com/XiaTian-X/GuiXia/blob/bf82acb772fc4686289cfed02d87ea21fb8f68d9/docs/README.md#其他项目怎么采用)

@@ -10,6 +10,9 @@
 
 ## 采用规夏 README 规范
 
-审查或修改根目录 `README.md` 时，先读取[规夏 README 规范固定副本](docs/standards/guixia/project-readme.md)并核对其 SHA-256 为 `23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4`。副本缺失、不可读或校验不符时，规夏符合性记为「待确认」，并说明原因。审查按规则、证据、结论和建议逐项记录，标明实际检查范围。
-
-本项目采用规夏的 [`docs/project-readme.md`](https://github.com/XiaTian-X/GuiXia/blob/bf82acb772fc4686289cfed02d87ea21fb8f68d9/docs/project-readme.md)。来源仓库为 [规夏 GuīXià](https://github.com/XiaTian-X/GuiXia)，固定 Git 提交为 `bf82acb772fc4686289cfed02d87ea21fb8f68d9`。
+- 编写、修改或审查根目录 `README.md`，以及改动会影响该页的配置、模板或生成逻辑时，先按下列方式取用规夏 `docs/project-readme.md`。仅查启动命令、处理无关代码或用已确认的本地输入离线重建时跳过。
+- 每次任务只读取一次[规夏正式清单](https://raw.githubusercontent.com/XiaTian-X/GuiXia/main/latest/manifest.json)，只接受 `version`、`released_at`、`source_commit`、`files` 四个字段，所有层级禁止重复键。`version` 须为主版本 1 的三段十进制正式号，各段无前导零。`released_at` 须为不晚于北京时间当天的有效日期 `YYYY-MM-DD`。
+- 用清单中 40 位小写十六进制的 `source_commit` 和规范原路径替换 `https://raw.githubusercontent.com/XiaTian-X/GuiXia/{source_commit}/{path}` 中的占位符，先按 `files` 中该路径的 64 位小写十六进制 SHA-256 校验原始字节，再读正文。任务内复用同一清单和提交，记录实际版本、完整提交与校验结果。
+- 核对名称或跨仓关系时，另从同一提交读取 `registry/projects.toml`，核对 `projects.muxia` 的仓库为 `https://github.com/XiaTian-X/MuXia`。登记独立于 `files`。身份不明时单列「待确认」。
+- 清单或来源无法核实、缺项、版本越界或摘要不符时，相关符合性记「待确认」，说明原因并暂停相关写入。跨主版本需评估迁移。仅在维护者明确指定固定回退后，整次按该提交重新核对并记录原因。保留[原固定副本](docs/standards/guixia/project-readme.md)供历史对照。
+- 明确审查范围，核对页面来源及各区域的最终写入方。区分必须项与建议项，逐项记录规则、位置、证据、结论与建议。只读审查时不改文件。
