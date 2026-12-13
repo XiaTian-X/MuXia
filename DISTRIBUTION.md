@@ -1,0 +1,26 @@
+# 幕夏 MùXià 授权补充与包内路径
+
+2026 年 12 月 13 日，夏 Xià 以个人身份对下表各文件中有权授权的原创部分采用《允夏宽松许可证》（`yunxia-license`），公开署名为夏 Xià。基准版和本次随附版本均为 `2026.12.12`。接收者可对这些内容完整选用基准版或同一协议的任一后续正式版。[许可全文](LICENSE.md) · [项目授权范围与选版声明](PROJECT-RIGHTS.md)
+
+## 主 Skill 与 Git 钩子
+
+| 源码仓库路径 | 内容 SHA-256 |
+| --- | --- |
+| `.agents/skills/muxia/SKILL.md` | `e5300e03af4463b4049ef613978caabbe87b0b267a964d24bc02a9883ec3742d` |
+| `.agents/skills/muxia/agents/openai.yaml` | `5634dc07d182dcd26a53513a34cc3b9a5b3727135ca427f8ef43963b8c2a76f2` |
+| `.agents/skills/muxia/references/创作与交接.md` | `49196f26a8ad82c6ca7586169fa54f6b68265983963e5f8f35267d72324a3b4a` |
+| `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
+| `.agents/skills/muxia/references/现场剪辑与交付.md` | `0ee14d92bc6b991189844cbf88ae1423de4ffd237e15a07b093dd0ea5d87691c` |
+| `.githooks/muxia_secret_checks.py` | `4a9df0c378685d289a07cd93db6241f4fd61cdc1f290b5f1946b1179271d9ba2` |
+| `.githooks/pre-commit` | `b610d0ca906b30282143e98e699d3e1d89be5ddf5c7858a825df7801a41210f3` |
+
+## 如何核对发行包
+
+两个 ZIP 的 `RELEASE.json` 列出包内文件与摘要。按下表找到对应的源码路径，即可与项目授权范围和本页的摘要逐项核对。
+
+| 交付形式 | 包内路径与源码路径的对应关系 |
+| --- | --- |
+| 公开发行包 | 包根 `README.md` 对应 `packaging/README.release.md`。其余随附源码、主 Skill、模板和规则沿用仓库路径。 |
+| 独立主 Skill 包 | 包根对应 `.agents/skills/muxia/`。`assets/templates/` 和 `assets/rules/` 分别对应仓库的 `templates/` 和 `rules/`。 |
+
+创作者的作品和私人资料由各自的权利人决定如何使用。标识、规夏规范副本及第三方组件按各自的授权和使用条件处理。

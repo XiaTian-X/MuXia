@@ -1,5 +1,6 @@
 # Paths are literal files, relative to the source root. No directory expansion.
 [shared]
+notices = ["LICENSE.md", "PROJECT-RIGHTS.md", "DISTRIBUTION.md"]
 skill_files = [
   "SKILL.md",
   "agents/openai.yaml",

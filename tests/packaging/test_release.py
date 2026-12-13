@@ -31,7 +31,7 @@ class ReleaseTests(unittest.TestCase):
         self.manifest = tomllib.loads((ROOT / release.LIST).read_text(encoding="utf-8"))
         declared = [release.LIST, self.manifest["public"]["readme"], *self.manifest["public"]["files"],
                     *(f"{release.SKILL}/{p}" for p in self.manifest["shared"]["skill_files"]),
-                    *self.manifest["shared"]["resources"]]
+                    *self.manifest["shared"]["resources"], *self.manifest["shared"]["notices"]]
         for relative in declared:
             dest = self.source / relative
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -73,7 +73,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_worktree_preview_smoke_and_resource_receipts(self):
         for unexpected in ("private/example.md", "templates/project/拍摄原片.mp4", "templates/同名/分镜.yaml",
-                           "rules/私稿.yaml", "旧包.zip", "制作项目/项目.yaml", ".env"):
+                           "rules/私稿.yaml", "旧包.zip", "制作项目/项目.yaml", ".env", ".yunxia/state.json"):
             path = self.source / unexpected
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(b"local-only fixture")
@@ -102,6 +102,9 @@ class ReleaseTests(unittest.TestCase):
                 self.assertTrue(all(name.startswith(folder + "/") for name in members))
                 names = {name.removeprefix(folder + "/") for name in members}
                 self.assertEqual(len(names), len(members))
+                for notice in ("LICENSE.md", "PROJECT-RIGHTS.md", "DISTRIBUTION.md"):
+                    self.assertEqual(archive.read(f"{folder}/{notice}"), (self.source / notice).read_bytes())
+                self.assertFalse(any(".yunxia" in Path(name).parts for name in names))
                 meta = json.loads(archive.read(f"{folder}/{release.METADATA}"))
                 self.assertEqual(meta["source"], {"worktree_preview": True})
                 self.assertEqual((meta["version"], meta["kind"]), (version, kind))
@@ -118,6 +121,17 @@ class ReleaseTests(unittest.TestCase):
                 for name in ("SKILL.md", "references/创作与交接.md", "agents/openai.yaml"):
                     self.assertIn(skill_base + name, names)
                 self.assertIn(f"{digest(path.read_bytes())}  {path.name}", checksums)
+
+    def test_incomplete_notices_block_both_packages(self):
+        manifest = self.source / release.LIST
+        original = manifest.read_bytes()
+        manifest.write_bytes(original.replace(b'"PROJECT-RIGHTS.md", ', b''))
+        with self.assertRaisesRegex(ValueError, "项目权利声明"):
+            release.package_contents(release.Source(self.source))
+        manifest.write_bytes(original)
+        (self.source / "LICENSE.md").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "LICENSE.md"):
+            release.package_contents(release.Source(self.source))
 
     def test_selected_commit_ignores_dirty_worktree_and_manifest(self):
         # A local disposable repository creates test objects without altering the developer's Git state.

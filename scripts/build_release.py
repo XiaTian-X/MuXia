@@ -169,6 +169,15 @@ def package_contents(source):
     if plan["public"]["readme"] != "packaging/README.release.md":
         raise ValueError("公开包必须使用独立发行首页")
     put(public, "README.md", source.read(plan["public"]["readme"]))
+    notices = plan["shared"].get("notices", [])
+    if set(notices) != {"LICENSE.md", "PROJECT-RIGHTS.md", "DISTRIBUTION.md"}:
+        raise ValueError("发行清单须同时列出许可全文、项目权利声明和授权补充")
+    for name in notices:
+        data = source.read(name)
+        if not data.strip():
+            raise ValueError(f"许可文件为空：{name}")
+        put(public, name, data)
+        put(skill, name, data)
     for name in plan["public"]["files"]:
         safe_path(name)
         if not (name in {"pyproject.toml", "scripts/muxia_cli.py"}

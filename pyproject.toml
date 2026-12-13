@@ -12,5 +12,8 @@ dependencies = ["PyYAML>=6", "jsonschema>=4.18", "referencing>=0.30"]
 [project.optional-dependencies]
 dev = ["Pillow>=10"]
 
+[tool.setuptools]
+license-files = ["LICENSE.md", "PROJECT-RIGHTS.md", "DISTRIBUTION.md"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
