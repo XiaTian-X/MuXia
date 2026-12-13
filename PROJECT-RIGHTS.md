@@ -35,7 +35,7 @@
 | AGENTS.md | 16ca40129442eda746a528b87264bd146c3ba368cb1fd3953f2544fe61227a68 | 所选协议范围 |
 | CONTRIBUTING.md | be2b19cb043869e32bac18896843177fc0c8a27cdc3c7f3138635530e0b9fcf5 | 所选协议范围 |
 | DISTRIBUTION.md | 4aa618e75a62da9c7983dcb71407533a461b93ec873ee8ed57f7b6a4d62fa4f3 | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
-| README.md | 323f08a1eb0d583e2ee9002b4bd8f37e9367a94083069a41725cd8dd29a124a8 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识按夏 Xià 的《允夏品牌标识展示许可证》2026.11.30 及标识使用声明展示。 |
+| README.md | d6ef0b7313d45dc8bff535c817c1010531e0035dde26eba0a24d67c10bc19976 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
 | docs/standards/guixia/project-readme.md | 23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4 | 排除于本次授权 |
 | docs/设计/分项定稿与制作衔接.md | 25556d0ad09ab0a461af7a84e03212b083a916bd6a10cf6c3469bf28a1d3da9d | 所选协议范围 |
 | docs/设计/工程结构与开发规范.md | edb51cb4f951b37757df0fabc7aceb83ceff2fecc76c3d91d5f79954bcb029c9 | 所选协议范围 |
