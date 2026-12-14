@@ -32,7 +32,7 @@
 | .gitattributes | 5d05fab3755c00fba7ceb05feb0ee7c77686a71ed02d51db22586af9c8b7b550 | 所选协议范围 |
 | .github/workflows/check.yml | 177dbac903dec4f9b6731e5225cd8cfee5cb9278778c8b069264d36ec4a9a210 | 所选协议范围 |
 | .gitignore | 3f6c93591c42ca2dc4cac8ec9099f10b7d46ccbc133162a3ae2c20b91a687792 | 所选协议范围 |
-| AGENTS.md | adab48386d18fe0659e8dcce99672b6a60640dfd5db986a6ecb8bda14542c033 | 所选协议范围 |
+| AGENTS.md | d98f31e815cab862184aeccca2f6fdd42baca06bc8ac842aec971a1d3a6a900b | 所选协议范围 |
 | CONTRIBUTING.md | 5109831c4b65170a9d928284c4da5b1cb9dc1608cb0673ac1df53a6c83a7c821 | 所选协议范围 |
 | DISTRIBUTION.md | 4aa618e75a62da9c7983dcb71407533a461b93ec873ee8ed57f7b6a4d62fa4f3 | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
 | README.md | 60abe62319590d69f848a7d527f7d99f7749b235b4da88b62f5dd48710877f30 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
