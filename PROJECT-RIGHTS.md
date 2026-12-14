@@ -13,7 +13,7 @@
 - 交付范围：幕夏 GitHub 源码、公开发行包和独立主 Skill 包。主 Skill 与 Git 钩子的授权清单及两种包的路径对应关系见[授权补充](DISTRIBUTION.md)。
 - 接收者：公众
 
-采用日期：2026-12-13
+采用日期：2026-12-14
 
 - 版本策略：明示跟随后续版本
 - 基准版：`yunxia-license` / `2026.12.12`，正文 SHA-256 `c58c3cd1ae0ab10ee31dc8df7ca03c772d738b65a4d17c69ef84f5e4357be6c7`，[首次正式交付](https://github.com/XiaTian-X/YunXia-Agreements/releases/tag/yunxia-license/v2026.12.12)为北京时间 2026.12.12。
@@ -32,14 +32,15 @@
 | .gitattributes | 5d05fab3755c00fba7ceb05feb0ee7c77686a71ed02d51db22586af9c8b7b550 | 所选协议范围 |
 | .github/workflows/check.yml | 177dbac903dec4f9b6731e5225cd8cfee5cb9278778c8b069264d36ec4a9a210 | 所选协议范围 |
 | .gitignore | 3f6c93591c42ca2dc4cac8ec9099f10b7d46ccbc133162a3ae2c20b91a687792 | 所选协议范围 |
-| AGENTS.md | e036d993d082d7c1fff538c76489c3e23c479e7298d0d4d59e2f652eaef6a960 | 所选协议范围 |
-| CONTRIBUTING.md | be2b19cb043869e32bac18896843177fc0c8a27cdc3c7f3138635530e0b9fcf5 | 所选协议范围 |
+| AGENTS.md | adab48386d18fe0659e8dcce99672b6a60640dfd5db986a6ecb8bda14542c033 | 所选协议范围 |
+| CONTRIBUTING.md | 5109831c4b65170a9d928284c4da5b1cb9dc1608cb0673ac1df53a6c83a7c821 | 所选协议范围 |
 | DISTRIBUTION.md | 4aa618e75a62da9c7983dcb71407533a461b93ec873ee8ed57f7b6a4d62fa4f3 | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
 | README.md | 60abe62319590d69f848a7d527f7d99f7749b235b4da88b62f5dd48710877f30 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
 | docs/standards/guixia/project-readme.md | 23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4 | 排除于本次授权 |
-| docs/设计/分项定稿与制作衔接.md | 25556d0ad09ab0a461af7a84e03212b083a916bd6a10cf6c3469bf28a1d3da9d | 所选协议范围 |
-| docs/设计/工程结构与开发规范.md | edb51cb4f951b37757df0fabc7aceb83ceff2fecc76c3d91d5f79954bcb029c9 | 所选协议范围 |
-| docs/设计/统一创作模板重构方案.md | 5c09bc3526656a10947bca14003d3e6004111847f75d18d6967953be4bdfad73 | 所选协议范围 |
+| docs/归档/统一工作流早期实施与验证.md | 8c149ff4f60a7ea01fcd27f4fb4d36ad0cc3e1f6f616f9119920d73551807996 | 所选协议范围 |
+| docs/设计/分项定稿与制作衔接.md | 7a0067b404367c0260bfdc61243e38b11f3f551d3c0603cae617aae2b8bd4db8 | 所选协议范围 |
+| docs/设计/工程结构与开发规范.md | 9a3f2b987a6813b54ed32f25c3000fa656efd8bccac5ab668d05b4f23a93e07f | 所选协议范围 |
+| docs/设计/统一创作模板重构方案.md | ee3b4b32053619ba87d29ee7f8b2efba5c536e143201bbc994a4f8fda3d883fd | 所选协议范围 |
 | packaging/README.release.md | 01413419b416edb8474d712ae6163c14910e2823dd1e2a1fd336e4a2d8d39874 | 所选协议范围 |
 | packaging/release.toml | dca2bea909fac094c1e8834b869eed3446d35757e889f10d0eaea0ef63e6150b | 所选协议范围 |
 | pyproject.toml | 325f716e8d9784326b09eaeda9bc77612903dd031e2682c01e9a6d7c865d537c | 所选协议范围<br>公开说明：所列第三方依赖由用户另行安装，各自适用其原有许可。 |
@@ -68,7 +69,7 @@
 | rules/schemas/voice-tasks.json | e64ef0c1aac470dd7f44bb166c4237046060197f0fa79c0df0e884ea5964afe6 | 所选协议范围 |
 | rules/stages.yaml | 25112c721edbde89c1cdc8e82d94793ac5eab3c4ab77a04eb1ebef1ecae6de55 | 所选协议范围 |
 | scripts/build_release.py | 6ecdeafcfb4a8d688b641af5931f7e1961226f13805c1cbd1214c87fec9cecb4 | 所选协议范围 |
-| scripts/check_repo.py | 280fdee1f7c06f7a17de613021cb8b560d666ea48ba3f74afab63db909c8a3f3 | 所选协议范围 |
+| scripts/check_repo.py | 4d3677dfbb900caeac319a9b150217e2f5b1ac4e8ec9f2d09c4339d45c323926 | 所选协议范围 |
 | scripts/muxia_cli.py | d6066d506570471b1fa86313510529dbe299c2b17634092fcadef5002c955408 | 所选协议范围 |
 | src/muxia/__init__.py | 9384cc61b2fab5be9a2b21b59bbc8b67f61667214265d9f4f291648851eb1608 | 所选协议范围 |
 | src/muxia/asset_review.py | bc7402e4b18a73e5334b685b76fa088a4b55608276f8cb040609230bfafc4ad5 | 所选协议范围 |
@@ -121,6 +122,7 @@
 | tests/__init__.py | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | 所选协议范围 |
 | tests/packaging/__init__.py | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | 所选协议范围 |
 | tests/packaging/test_release.py | 0a312becf94774359ab369769e8af89183094fa17771883eb32da002fd0d6e68 | 所选协议范围 |
+| tests/packaging/test_repo_checks.py | 169f5a9bcf5a68cb5dd855f58c64a90ea64a7b42bd0aeaff9942c0664b1effa5 | 所选协议范围 |
 | tests/unit/__init__.py | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | 所选协议范围 |
 | tests/unit/test_screenplay.py | 7d4e0f4488c9f1e561bbf4060ae6c549911b7c4d91cd6d5f38f509c074c0dedc | 所选协议范围 |
 | tests/unit/test_storage.py | e111fa516303b0532a4183f330837b014ec784adb4e550bdb1ef7bfe1c079089 | 所选协议范围 |

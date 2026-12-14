@@ -12,11 +12,15 @@ import sys
 import tempfile
 import unittest
 
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build_release import ROOT, Source, check_links, package_contents
 
 DOCS = ("README.md", "AGENTS.md", "CONTRIBUTING.md", "docs/设计/工程结构与开发规范.md",
-        "docs/设计/统一创作模板重构方案.md", "docs/设计/分项定稿与制作衔接.md")
+        "docs/设计/统一创作模板重构方案.md", "docs/设计/分项定稿与制作衔接.md",
+        "docs/归档/统一工作流早期实施与验证.md")
 V1_TAG = "v1.0.0"
 V1_COMMIT = "c18aefef140345a67fad83b82922ef32b3cf7af0"
 V1_TEMPLATE = "视频制作模板（AI全流程版）"
@@ -107,6 +111,7 @@ def check_sources():
                     raise ValueError(f"{uri} 无法从随包 schema 解析：{exc}") from exc
             pending.extend((resolver.in_subresource(child), child) for child in node.subresources())
     print(f"源码文档、schema、包内资源与链接通过，版本 {version}", flush=True)
+    return version, public, skill
 
 
 def _offline_only(event, args):
@@ -115,25 +120,44 @@ def _offline_only(event, args):
         raise AssertionError(f"离线回归禁止启动外部进程或访问网络：{event}")
 
 
+# 整个模块都要启动外部程序时按模块登记。混合套件精确到方法，避免漏掉同名用例。
+EXTERNAL_MODULES = {
+    "tests.workflow.test_cli_sheets": "CLI 子进程",
+    "tests.workflow.test_cli_voice": "CLI 子进程",
+    "tests.workflow.test_media": "媒体工具",
+    "tests.workflow.test_media_streams": "媒体工具",
+    "tests.workflow.test_speech": "语音或媒体工具",
+}
+EXTERNAL_CASES = {
+    "tests.packaging.test_release.ReleaseTests.test_historical_tests_use_the_release_tag_even_if_worktree_differs": "Git",
+    "tests.packaging.test_release.ReleaseTests.test_selected_commit_ignores_dirty_worktree_and_manifest": "Git 与解压运行",
+    "tests.packaging.test_release.ReleaseTests.test_known_credential_blocks_allowed_doc_and_hook_scans_staged_bytes": "Git 与钩子",
+    "tests.packaging.test_release.ReleaseTests.test_worktree_preview_smoke_and_resource_receipts": "解压运行",
+    "tests.packaging.test_release.ReleaseTests.test_failure_switching_preview_keeps_previous_complete_bundle": "解压运行",
+    "tests.packaging.test_release.ReleaseTests.test_release_rejects_home_paths_and_accepts_portable_examples": "解压运行",
+    "tests.unit.test_storage.ProjectStorageTest.test_parallel_add_and_record_edits": "并发子进程",
+    "tests.workflow.test_jobs.GeneratedJobs.test_recover_actual_file_and_origin": "媒体工具",
+    "tests.workflow.test_delivery.DeliveryWorkflow.test_manual_roundtrip_channel_requirements_and_retro": "媒体工具",
+    "tests.workflow.test_delivery.DeliveryWorkflow.test_replacement_technical_failures_and_idempotent_recovery": "媒体工具",
+    "tests.workflow.test_delivery.DeliveryWorkflow.test_roughcut_and_changed_selected_inputs": "媒体工具",
+    "tests.workflow.test_delivery.DeliveryWorkflow.test_manual_external_provenance_vs_original_handoff_after_swap": "媒体工具",
+}
+
+
 def _offline_cases(suite):
-    # 这些用例需要真实媒体、Git 或独立 Python 进程。新增用例默认参加，误调外部工具会报错。
-    external_modules = {'test_release', 'test_cli_sheets', 'test_cli_voice', 'test_media',
-                        'test_media_streams', 'test_speech'}
-    external_cases = {'test_parallel_add_and_record_edits', 'test_recover_actual_file_and_origin',
-                      'test_manual_roundtrip_channel_requirements_and_retro',
-                      'test_replacement_technical_failures_and_idempotent_recovery',
-                      'test_roughcut_and_changed_selected_inputs',
-                      'test_manual_external_provenance_vs_original_handoff_after_swap'}
     for test in suite:
         if isinstance(test, unittest.TestSuite):
             yield from _offline_cases(test)
-        elif type(test).__module__.split('.')[-1] not in external_modules and test.id().split('.')[-1] not in external_cases:
+            continue
+        reason = EXTERNAL_MODULES.get(type(test).__module__) or EXTERNAL_CASES.get(test.id())
+        if reason:
+            print(f"离线另留 {test.id()}（{reason}）")
+        else:
             yield test
 
 
-def check_offline_archives():
+def check_offline_archives(version, public, skill):
     from build_release import zip_payload, write_zip, verify_zip
-    version, public, skill = package_contents(Source(ROOT))
     with tempfile.TemporaryDirectory() as temp:
         for kind, folder, files in [('public', 'MuXia-' + version, public), ('skill', 'muxia', skill)]:
             path = Path(temp) / (kind + '.zip')
@@ -157,6 +181,8 @@ def check_tests(release, *, offline=False):
     if not suite.countTestCases():
         raise ValueError("v2 未发现任何用例")
     result = unittest.TextTestRunner(verbosity=1).run(suite)
+    for test, reason in result.skipped:
+        print(f"运行跳过 {test.id()}（{reason}）", flush=True)
     missing = expected - sys.modules.keys()
     if missing:
         raise ValueError("以下测试文件未成功载入：" + ", ".join(sorted(missing)))
@@ -221,11 +247,11 @@ def main():
                          for name in ("PyYAML", "jsonschema", "referencing")), flush=True)
         if args.offline:
             sys.addaudithook(_offline_only)
-        check_sources()
+        packages = check_sources()
         if args.static_only:
             return 0
         if args.offline:
-            check_offline_archives()
+            check_offline_archives(*packages)
         check_tests(args.release, offline=args.offline)
         if args.release:
             check_v1()
