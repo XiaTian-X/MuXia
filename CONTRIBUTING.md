@@ -4,9 +4,9 @@
 
 ## 安装与本地检查
 
-在仓库根使用 Python 3.11 或更新版本运行 `python -m venv .venv`。macOS 和 Linux 用 `source .venv/bin/activate` 激活，Windows PowerShell 用 `.venv\Scripts\Activate.ps1`。在虚拟环境中运行 `python -m pip install -e ".[dev]"` 安装开发依赖。
+在仓库根使用 Python 3.11 或更新版本运行 `python -m venv .venv`。macOS 和 Linux 用 `source .venv/bin/activate` 激活，Windows PowerShell 用 `.venv\Scripts\Activate.ps1`。
 
-首次配置提交前钩子时，按[在本地使用 Git](README.md#在本地使用-git)核对原目录及切换影响，再启用[暂存文件检查](.githooks/pre-commit)。
+制作作品时，按[在本地建立作品](README.md#在本地建立作品)继续安装。维护仓库时，在虚拟环境中运行 `python -m pip install -e ".[dev]"` 安装开发依赖，并[启用提交前检查](#启用提交前检查)。
 
 | 需要验证什么 | 命令 | 如何判断 |
 | --- | --- | --- |
@@ -17,6 +17,18 @@
 | 发行检查（发行候选必跑） | `python scripts/check_repo.py --release` | v2 必须零跳过，另从固定标签临时展开并运行 v1 真实媒体回归。 |
 
 媒体实测需要在 `PATH` 中能找到 `ffmpeg` 和 `ffprobe`。发行检查还需要本地 `v1.0.0` 标签，缺少时用 `git fetch origin tag v1.0.0` 获取。[旧版基线](https://github.com/XiaTian-X/MuXia/tree/v1.0.0)
+
+### 启用提交前检查
+
+本仓库的[提交前钩子](.githooks/pre-commit)需要 Python 3，会拦截被强制暂存的忽略文件和常见明文密钥。
+
+在仓库根目录运行 `git config --show-origin --get core.hooksPath` 查看配置来源。即使没有自定义配置，也要用 `git rev-parse --git-path hooks` 找到当前钩子目录，检查已有钩子。
+
+**下面的命令会覆盖本仓库的 `core.hooksPath` 设置，也会影响共用此配置的其他工作树。** 切换到 `.githooks/` 后，Git 将不再自动运行原目录中的钩子。确认已处理需要保留的钩子后再执行。
+
+```sh
+git config --local core.hooksPath .githooks
+```
 
 ## 从变更到验收
 

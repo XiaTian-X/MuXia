@@ -13,7 +13,7 @@
 - 交付范围：幕夏 GitHub 源码、公开发行包和独立主 Skill 包。主 Skill 与 Git 钩子的授权清单及两种包的路径对应关系见[授权补充](DISTRIBUTION.md)。
 - 接收者：公众
 
-采用日期：2026-12-14
+采用日期：2026-12-15
 
 - 版本策略：明示跟随后续版本
 - 基准版：`yunxia-license` / `2026.12.12`，正文 SHA-256 `c58c3cd1ae0ab10ee31dc8df7ca03c772d738b65a4d17c69ef84f5e4357be6c7`，[首次正式交付](https://github.com/XiaTian-X/YunXia-Agreements/releases/tag/yunxia-license/v2026.12.12)为北京时间 2026.12.12。
@@ -33,9 +33,9 @@
 | .github/workflows/check.yml | 177dbac903dec4f9b6731e5225cd8cfee5cb9278778c8b069264d36ec4a9a210 | 所选协议范围 |
 | .gitignore | 3f6c93591c42ca2dc4cac8ec9099f10b7d46ccbc133162a3ae2c20b91a687792 | 所选协议范围 |
 | AGENTS.md | d98f31e815cab862184aeccca2f6fdd42baca06bc8ac842aec971a1d3a6a900b | 所选协议范围 |
-| CONTRIBUTING.md | 5109831c4b65170a9d928284c4da5b1cb9dc1608cb0673ac1df53a6c83a7c821 | 所选协议范围 |
+| CONTRIBUTING.md | fdf74d98c1388ddb917fce5aa046583683fff2747d6cc23393d06e274b47d168 | 所选协议范围 |
 | DISTRIBUTION.md | 4aa618e75a62da9c7983dcb71407533a461b93ec873ee8ed57f7b6a4d62fa4f3 | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
-| README.md | 60abe62319590d69f848a7d527f7d99f7749b235b4da88b62f5dd48710877f30 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
+| README.md | 2f8d320e5ebbcdefe0afefbf6342f3724e2e2446e07ff77cae8f0892e7e2d914 | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
 | docs/standards/guixia/project-readme.md | 23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4 | 排除于本次授权 |
 | docs/归档/统一工作流早期实施与验证.md | 8c149ff4f60a7ea01fcd27f4fb4d36ad0cc3e1f6f616f9119920d73551807996 | 所选协议范围 |
 | docs/设计/分项定稿与制作衔接.md | 7a0067b404367c0260bfdc61243e38b11f3f551d3c0603cae617aae2b8bd4db8 | 所选协议范围 |

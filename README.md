@@ -1,24 +1,30 @@
+<div align="center">
+
+<img src="https://raw.githubusercontent.com/XiaTian-X/xia-logo/main/muxia/latest/muxia-primary-latest.svg" alt="幕夏 MùXià" width="360">
+
 # 幕夏 MùXià
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/XiaTian-X/xia-logo/main/muxia/latest/muxia-primary-latest.svg" alt="幕夏 MùXià" width="360">
-</p>
+**和 AI 一起，把你的故事拍成视频。**
 
-幕夏 MùXià 是一套由 Agent 协助的视频创作模板。你可以从一句想法或已有剧本开始，每一步决定自己做、与 AI 分工，或委托 AI 独立完成。同一集可以实拍人物、生成空镜、自己录旁白，再用同一份分镜和剪辑表把它们接起来。
+[开始第一集](#开始第一集) · [制作](#制作与交接) · [旧作迁移](#续作或迁移-v100-项目) · [Git](#在本地使用-git) · [许可](#许可)
 
-[开始第一集](#开始第一集) · [制作与交接](#制作与交接) · [续作或迁移 v1.0.0 项目](#续作或迁移-v100-项目) · [在本地使用 Git](#在本地使用-git) · [许可](#许可)
+</div>
 
 ## 开始第一集
 
-让能读取本仓库的创作 Agent 使用[幕夏主 Skill](.agents/skills/muxia/SKILL.md)，告诉它你手头有什么、想拿到什么。
+幕夏是一套视频创作模板，从一个想法或一份剧本就能开始。让能读取本仓库的 Agent 使用[幕夏主 Skill](.agents/skills/muxia/SKILL.md)，告诉它你手头有什么、这次想拿到什么。
 
 > 请用幕夏帮我做第一集。我只有一部手机和一间旧站房，想拍一个告别的故事。对白我来写，这次只要一张能带到现场的拍摄单。
 
-Agent 会先问这一步谁做、谁定稿。已有剧本也可以直接交给它，说明这次是登记原稿、拆分镜，还是整理配音台本。只需要文字稿时，拿到约定的稿件就可以收工。[创作与交接](.agents/skills/muxia/references/创作与交接.md)
+每个阶段开始前，Agent 都会先问谁来做、谁定稿，等你答复后再继续。你可以自己做、与 AI 分工，或把这一步交给 AI 独立完成。
+
+以这场告别为例，[从分镜导出的拍摄单](CONTRIBUTING.md#从分镜导出拍摄单)会按现场拍摄顺序排列镜头，方便逐条核对机位和收音。
+
+已有剧本也可以直接交给 Agent，说明这次是登记原稿、拆分镜，还是整理配音台本。拿到约定的稿件就可以收工。[创作与交接](.agents/skills/muxia/references/创作与交接.md)
 
 ### 在本地建立作品
 
-当前仓库提供统一工作流的开发预览。使用 Python 3.11 或更高版本，在仓库根目录激活虚拟环境后运行以下命令。最后一行会打开整部作品的立项阶段，列出本轮问题。[虚拟环境与安装](CONTRIBUTING.md#安装与本地检查)
+当前仓库提供统一工作流的开发预览。使用 Python 3.11 或更高版本，在仓库根目录[创建并激活虚拟环境](CONTRIBUTING.md#安装与本地检查)，再运行以下命令。最后一行会打开整部作品的立项阶段，列出本轮问题。
 
 ```sh
 python -m pip install .
@@ -35,6 +41,8 @@ python scripts/muxia_cli.py status "制作项目/旧站房" --episode EP01
 ```
 
 ## 制作与交接
+
+拍旧站房那场告别时，你可以实拍站台上的人，用 AI 生成列车远去的空镜，再亲自录一段旁白。剪辑时，照着同一份分镜和剪辑表把画面与声音接起来。
 
 | 想做什么 | 如何继续 |
 | --- | --- |
@@ -55,17 +63,9 @@ python scripts/muxia_cli.py status "制作项目/旧站房" --episode EP01
 
 ## 在本地使用 Git
 
-仓库已忽略 `制作项目/` 和 `private/`。制作副本放在 `制作项目/`，联系人、场地地址和授权凭证放在 `private/`。模板中的相应字段保留占位文字，平台凭据通过本机 CLI 配置或环境变量提供。
+制作副本放在 `制作项目/`，联系人、场地地址和授权凭证放在 `private/`。Git 已忽略这两个目录。模板中保留占位文字，平台凭据通过本机 CLI 配置或环境变量提供。
 
-首次克隆后，在仓库根目录启用提交前检查。检查需要 Python 3，会拦截被强制暂存的忽略文件及常见明文密钥。
-
-启用前，先用 `git config --show-origin --get core.hooksPath` 查看当前配置。若未设置，请检查默认的 `.git/hooks/` 目录。下面的命令会覆盖本仓库的 `core.hooksPath` 设置，改用 `.githooks/`。Git 将不再自动运行原目录中的钩子。
-
-```sh
-git config --local core.hooksPath .githooks
-```
-
-提交前可用 `git diff --cached` 核对即将提交的内容。
+首次克隆后，按贡献指南[启用提交前检查](CONTRIBUTING.md#启用提交前检查)。用 `git diff --cached` 核对即将提交的内容。
 
 ## 许可
 
