@@ -26,9 +26,11 @@
 
 当前仓库提供统一工作流的开发预览。使用 Python 3.11 或更高版本，在仓库根目录[创建并激活虚拟环境](CONTRIBUTING.md#安装与本地检查)，再运行以下命令。最后一行会打开整部作品的立项阶段，列出本轮问题。
 
+示例按系列建第一集。独立短片把 `--kind series` 换成 `--kind single`，仍用 EP01 存放材料。内容提示核查可选。已授权新作默认时，创建作品会记录采用设置，空白分集在首次完成开工分工时固定。类型不确定先核实，已有作品见[三级设置](CONTRIBUTING.md#正式内容提示的三级设置)。
+
 ```sh
 python -m pip install .
-python scripts/muxia_cli.py init "制作项目/旧站房"
+python scripts/muxia_cli.py init "制作项目/旧站房" --kind series
 python scripts/muxia_cli.py episode add "制作项目/旧站房" --episode EP01
 python scripts/muxia_cli.py stage open "制作项目/旧站房" --stage 01
 ```

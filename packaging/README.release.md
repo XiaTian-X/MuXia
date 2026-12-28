@@ -10,9 +10,11 @@
 
 在解压目录打开终端，使用 Python 3.11 或更新版本。先安装[项目依赖](pyproject.toml)，再新建作品和第 01 集。
 
+示例是独立短片，EP01 只用于存放材料。拍系列时改为 `--kind series`。已授权的新作默认会在创建时记录，空白集首次确认开工分工才固定。未启用内容提示核查时可以直接创作。
+
 ```sh
 python -m pip install .
-python scripts/muxia_cli.py init "../制作项目/我的短片"
+python scripts/muxia_cli.py init "../制作项目/我的短片" --kind single
 python scripts/muxia_cli.py episode add "../制作项目/我的短片" --episode EP01
 python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
 ```
@@ -20,6 +22,12 @@ python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
 开场命令保存项目级立项问题，等创作者的实际答复再开始。纯文字工作可以直接使用[创作与交接指南](.agents/skills/muxia/references/创作与交接.md)。独立专业提示词包由使用者另行提供。作品记录、原片和生成素材保存在自己的制作目录。
 
 系列需要调序时，先用 `episode identity-plan` 预览分集登记或展示号变化，核对后用 `episode identity-apply` 确认。日常制作继续使用原目录号。带永久编号的作品使用第 6 版记录包，换机后核对原集，再用 `--rebind` 预览位置绑定并确认。
+
+### 可选的内容提示核查
+
+用 `python scripts/muxia_cli.py special defaults --json` 只读查看个人默认。正式核查另需按[规夏取用说明](https://github.com/XiaTian-X/GuiXia/blob/cb1164cf3d67c171451e7b73429cbf9bb09e420a/docs/special/README.md#取用)核准完整的 `apply-video-notice-standard` 0.1.0 和同版规范。两者均不随幕夏分发。独立导入幕夏 Skill 只提供操作指引，不能代替本地工具执行核查。
+
+首次设置用 `special defaults --help`，已有作品用 `special policy --help`。先看当前选择和操作范围，仅在本人明确授权后变更。运行、保存、原件找回销项分别决定。换版与重复报缺详见[专项核查与恢复](.agents/skills/muxia/references/专项核查与恢复.md)。
 
 ## 从台词生成配音工单
 

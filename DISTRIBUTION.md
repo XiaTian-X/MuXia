@@ -2,14 +2,17 @@
 
 2026 年 12 月 13 日，夏 Xià 以个人身份对下表各文件中有权授权的原创部分采用《允夏宽松许可证》（`yunxia-license`），公开署名为夏 Xià。基准版和本次随附版本均为 `2026.12.12`。接收者可对这些内容完整选用基准版或同一协议的任一后续正式版。[许可全文](LICENSE.md) · [项目授权范围与选版声明](PROJECT-RIGHTS.md)
 
+2026 年 12 月 28 日，夏 Xià 确认下表更新的主 Skill 入口与新增的专项核查指引沿用上述署名、基准版和后续版本选择。配套的规夏规范和 Skill 需另行取得，沿用各自许可。
+
 ## 主 Skill 与 Git 钩子
 
 | 源码仓库路径 | 内容 SHA-256 |
 | --- | --- |
-| `.agents/skills/muxia/SKILL.md` | `e5300e03af4463b4049ef613978caabbe87b0b267a964d24bc02a9883ec3742d` |
+| `.agents/skills/muxia/SKILL.md` | `62bb6ce80fa5a27d468c44f543be39858217654a52e2bf42a4c8f85adcf2321f` |
 | `.agents/skills/muxia/agents/openai.yaml` | `5634dc07d182dcd26a53513a34cc3b9a5b3727135ca427f8ef43963b8c2a76f2` |
 | `.agents/skills/muxia/references/创作与交接.md` | `49196f26a8ad82c6ca7586169fa54f6b68265983963e5f8f35267d72324a3b4a` |
 | `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
+| `.agents/skills/muxia/references/专项核查与恢复.md` | `dc754c3858e124e499f2c7bda8d3655ec678e725d6961fdcd0194739522f5659` |
 | `.agents/skills/muxia/references/现场剪辑与交付.md` | `0ee14d92bc6b991189844cbf88ae1423de4ffd237e15a07b093dd0ea5d87691c` |
 | `.githooks/muxia_secret_checks.py` | `4a9df0c378685d289a07cd93db6241f4fd61cdc1f290b5f1946b1179271d9ba2` |
 | `.githooks/pre-commit` | `b610d0ca906b30282143e98e699d3e1d89be5ddf5c7858a825df7801a41210f3` |

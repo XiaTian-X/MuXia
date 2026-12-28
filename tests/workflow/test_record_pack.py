@@ -1,6 +1,7 @@
 """从临时作品交接纯文字记录，核对作者原件、归档边界和还原失败行为。"""
 import hashlib
 import json
+import os
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,6 +20,7 @@ class RecordPackTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name).resolve()
+        self.enterContext(patch.dict(os.environ, HOME=str(self.base), USERPROFILE=str(self.base)))
         self.root = self.base / '站房 外景'
         self.info = project.init_project(self.root)
         project.add_episode(self.root, 'EP01')
@@ -46,6 +48,19 @@ class RecordPackTest(unittest.TestCase):
                 archive.writestr(name, raw)
         return bad
 
+    def test_new_work_default_stays_out_of_the_archive_and_restore(self):
+        from muxia import notice_policy
+        notice_policy.settings(choice="new", expect=notice_policy.settings()["expect"])
+        self.root = self.base / "另一部"
+        project.init_project(self.root, kind="series")
+        project.add_episode(self.root, "EP01")
+        self.assertTrue((self.root / notice_policy.WORK).is_file())
+        archive = self.package()
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertFalse(any("private" in name.split("/") for name in bundle.namelist()))
+        record_pack.restore_project(self.target, archive)
+        self.assertFalse((self.target / notice_policy.WORK).exists())
+
     def test_move_preserves_original_and_portable_fields(self):
         hidden = '/Volumes/simulated-private-mount/source'
         manuscript = b'\xef\xbb\xbf' + '[[line:L1]]\r\n@旅客\r\n 等我一下。\r\n'.encode()
@@ -60,7 +75,7 @@ class RecordPackTest(unittest.TestCase):
         stages.answer_stage(self.root, run['run_id'], 'human', '我来剪。', 'EP01')
         stages.finish_stage(self.root, run['run_id'], '分集/EP01/影片.mov', 'EP01', 'human')
         project.edit_record(self.root, None, lambda doc: doc.update(local_mount=hidden))
-        (self.root / 'private').mkdir()
+        (self.root / 'private').mkdir(exist_ok=True)
         (self.root / 'private' / '设备.md').write_text(hidden, encoding='utf-8')
         (self.root / '立项稿.yaml').write_text(f'premise: 清晨等车\n# {hidden}\n', encoding='utf-8')
         board = {'shots': [{'id': 'S1', 'scene': '站房', 'picture': {

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "本机内容提示偏好和作品设置",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "scope", "binding", "mode", "revision", "grants", "pins"],
+  "properties": {
+    "schema_version": {"const":1},
+    "scope": {"enum":["personal","work"]},
+    "binding": {"$ref":"#/$defs/hash"},
+    "mode": {"enum":["new","manual","adopt","off"]},
+    "revision": {"$ref":"#/$defs/hash"},
+    "pins": {"$ref":"#/$defs/hash"},
+    "grants": {"$ref":"#/$defs/grants"},
+    "parent": {"$ref":"#/$defs/grants"},
+    "kind": {"enum":["series","single","unknown"]},
+    "directory": {"type":"string","minLength":1},
+    "instance": {"$ref":"#/$defs/hash"}
+  },
+  "if": {"properties":{"scope":{"const":"work"}}},
+  "then": {"required":["parent","kind"], "properties":{"mode":{"enum":["adopt","off"]},"directory":false,"instance":false}},
+  "else": {"properties":{"mode":{"enum":["new","manual","off"]},"parent":false,"kind":false},
+           "dependentRequired":{"directory":["instance"],"instance":["directory"]}},
+  "$defs": {
+    "hash":{"$ref":"identity.json#/$defs/sha256"},
+    "grants":{"type":"object","propertyNames":{"enum":["use","run","save","close"]},
+              "additionalProperties":{"$ref":"#/$defs/hash"}}
+  }
+}

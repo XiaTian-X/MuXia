@@ -25,12 +25,14 @@ def _leaf(sub, name, help_text, *, episodes="optional"):
 def _parser():
     parser = Parser(prog="muxia", description="幕夏 MùXià 视频创作工作台")
     top = parser.add_subparsers(dest="command", required=True)
-    from . import asset_review, generation, manuscript, publish, subtitles, work_items
+    from . import asset_review, generation, manuscript, publish, special_cli, subtitles, work_items
+    special_cli.add_commands(top, _leaf)
     publish.add_commands(top, _leaf)
     work_items.add_commands(top, _leaf)
     subtitles.add_commands(top, _leaf)
     manuscript.add_commands(top, _leaf)
-    _leaf(top, "init", "在新目录建立作品骨架", episodes="none")
+    new = _leaf(top, "init", "在新目录建立作品骨架", episodes="none")
+    new.add_argument("--kind", choices=("series","single"), help="已选个人专项默认时明确系列或独立短片")
     diff = _leaf(top, "diff", "对比工单原件与当前草稿或另一份导出稿", episodes="required")
     diff.add_argument("--kind", choices=("image","video","music","voice"), required=True)
     diff.add_argument("--task", required=True)
@@ -265,8 +267,11 @@ def _dispatch(args):
         handler = {"apply": legacy.apply_migration, "relink": legacy.relink_migration}[args.action]
         return handler(args.source, args.destination)
     root = args.project
+    if args.command == "special":
+        from . import special_cli
+        return special_cli.dispatch(args)
     if args.command == "init":
-        return project.init_project(root)
+        return project.init_project(root, kind=args.kind)
     if args.command == "record":
         from . import record_pack
 
@@ -313,10 +318,13 @@ def _dispatch(args):
             return jobs.reconcile(root, episode, args.run, args.request, args.outcome, args.evidence, remote_id=args.remote_id)
         return jobs.recover(root, episode, args.run, args.request, args.asset, args.version)
     if args.command == "status":
-        from . import identity
+        from . import identity, special
         result = project.open_record(root, episode)
         if overview := identity.overview(root, episode):
             result["episode_identity"] = overview
+        if episode and (topics := special.discover(root,episode)):
+            args.discovered_topics = topics
+            result.setdefault("special_reviews",topics)
         return result
     if args.command == "check":
         return project.check_project(root, episode)
@@ -436,6 +444,9 @@ def _show_run(run):
 
 
 def _show(command, data):
+    if command == "special":
+        from . import special_cli
+        return special_cli.show(data)
     if command == "migrate" and "preview_sha256" in data:
         print(json.dumps(data,ensure_ascii=False,indent=2))
         return
@@ -524,4 +535,7 @@ def main(argv=None):
         print(json.dumps({"api_version": 1, "status": "ok", "data": data}, ensure_ascii=False))
     else:
         _show(args.command, data)
+        if args.command=="status" and getattr(args,"discovered_topics",None):
+            from . import special_cli
+            special_cli.show({"topics":args.discovered_topics})
     return 0

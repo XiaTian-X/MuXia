@@ -304,11 +304,14 @@ def smoke_public_archive(path, folder):
         checkout = base / "解压" / folder
         cwd = base / "终端"
         cwd.mkdir()
+        home = base / "临时用户"
+        home.mkdir()
+        env = dict(os.environ, HOME=str(home), USERPROFILE=str(home))
         project = "../作品/旧站 ' 01"
         launcher = checkout / "scripts/muxia_cli.py"
         def run(*args):
             result = subprocess.run([sys.executable, "-IB", "-X", "utf8", str(launcher), *args, "--json"],
-                                    cwd=cwd, capture_output=True, encoding="utf-8")
+                                    cwd=cwd, env=env, capture_output=True, encoding="utf-8")
             if result.returncode:
                 raise ValueError(f"解压后运行 {args[0]} 失败：{result.stderr.strip()} {result.stdout.strip()}")
             response = json.loads(result.stdout)
@@ -316,7 +319,9 @@ def smoke_public_archive(path, folder):
                 raise ValueError(f"解压后运行 {args[0]} 没有返回有效的机读结果")
             return response["data"]
 
-        run("init", project)
+        run("init", project, "--kind", "series")
+        if run("special", "defaults").get("mode") != "unset":
+            raise ValueError("解压件预验未隔离个人默认")
         run("episode", "add", project, "--episode", "EP01")
         if run("status", project, "--episode", "EP01").get("episode") != "EP01":
             raise ValueError("解压件未能读回刚建立的 EP01")
@@ -353,7 +358,7 @@ def smoke_public_archive(path, folder):
             raise ValueError("作品记录包还原后，EP01 的已采用台本与导出原稿不一致")
         forbidden = checkout / "templates/错误写入"
         result = subprocess.run([sys.executable, "-IB", "-X", "utf8", str(launcher), "init", str(forbidden), "--json"],
-                                cwd=cwd, capture_output=True, encoding="utf-8")
+                                cwd=cwd, env=env, capture_output=True, encoding="utf-8")
         if not result.returncode or forbidden.exists():
             raise ValueError("无 Git 解压件未能阻止作品写入母本目录")
         after = {p.relative_to(checkout.parent).as_posix(): p.read_bytes()

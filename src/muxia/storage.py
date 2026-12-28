@@ -166,17 +166,20 @@ def publish_directory(target: Path, files: dict[str, bytes], verify=None):
 
 
 @contextmanager
-def file_lock(path: Path):
-    """项目内同一锁文件始终保留；文件关闭或进程退出时系统释放锁。"""
+def file_lock(path: Path, *, existing_only=False):
+    """预览只借用已有锁，不建立文件。锁随文件关闭或进程退出而释放。"""
     if path.is_symlink():
         raise RecordError(f'锁文件不能是链接：{path}')
-    with path.open('a+b') as handle:
+    if existing_only and not path.is_file():
+        raise RecordError('找不到已授权的协作锁，请核实原工作区和采用设置')
+    with path.open('rb' if existing_only else 'a+b') as handle:
         if os.name == 'nt':
             import msvcrt
             handle.seek(0)
             while True:
                 try:
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    mode = msvcrt.LK_NBRLCK if existing_only else msvcrt.LK_NBLCK
+                    msvcrt.locking(handle.fileno(), mode, 1)
                     break
                 except OSError as exc:
                     if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
@@ -184,5 +187,7 @@ def file_lock(path: Path):
                     time.sleep(0.05)
         else:
             import fcntl
-            fcntl.flock(handle, fcntl.LOCK_EX)
+            fcntl.flock(handle, fcntl.LOCK_SH if existing_only else fcntl.LOCK_EX)
+        if existing_only and (path.is_symlink() or not os.path.samestat(path.stat(),os.fstat(handle.fileno()))):
+            raise RecordError('等待期间协作锁发生变化，请重新核对')
         yield

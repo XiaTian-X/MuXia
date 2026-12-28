@@ -91,7 +91,7 @@ def _plan_template(group, name, schema):
     return path.read_bytes()
 
 
-def init_project(root: Path) -> dict:
+def init_project(root: Path, *, kind=None) -> dict:
     """创建新作品；已有目录（含空目录及失效链接）不覆盖。"""
     root = Path(root)
     if os.path.lexists(root):
@@ -100,10 +100,11 @@ def init_project(root: Path) -> dict:
     record = storage.read_yaml(storage.ROOT / 'templates/project/项目.yaml')
     record.update(project_id=str(uuid4()), title=root.name)
     _validate_record(record, root / '项目.yaml', None)
+    from . import notice_policy
     storage.publish_directory(root, {
         '项目.yaml': _record_bytes(record),
         '立项稿.yaml': _plan_template('project', '立项稿.yaml', 'brief.json'),
-    })
+    }, verify=notice_policy.new_work(root, record['project_id'], kind))
     return record
 
 
@@ -124,12 +125,12 @@ def open_record(root: Path, episode=None) -> dict:
 
 
 @contextmanager
-def project_lock(root: Path):
+def project_lock(root: Path, *, existing_only=False):
     """序列化参与同一作品更新的命令。持锁期间可调用只读的 open_record。"""
     root = storage.project_location(root)
     open_record(root)
     path = storage.safe_target(root, '.muxia.lock')
-    with storage.file_lock(path):
+    with storage.file_lock(path, existing_only=existing_only):
         yield
 
 
@@ -151,7 +152,7 @@ def add_episode(root: Path, episode: str) -> dict:
     return record
 
 
-def edit_record(root: Path, episode, mutate):
+def edit_record(root: Path, episode, mutate, *, on_start=False):
     """在最新记录的内存副本上调用 mutate，校验后原子保存，并返回回调结果。"""
     root = storage.project_location(root)
     with project_lock(root):
@@ -166,7 +167,12 @@ def edit_record(root: Path, episode, mutate):
         if original != record:
             if path.read_bytes() != before:
                 raise storage.RecordError(f'记录在编辑期间被改动，请重新读取：{path}')
-            storage.atomic_write(path, _record_bytes(record))
+            if on_start and episode and result['status'] == '进行中':
+                from . import notice_policy
+                with notice_policy.starting(root, episode, original, result):
+                    storage.atomic_write(path, _record_bytes(record))
+            else:
+                storage.atomic_write(path, _record_bytes(record))
         return result
 
 

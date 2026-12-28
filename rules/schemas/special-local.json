@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "仅限本机的分集专项核查账本",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "identity", "log", "head"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "identity": {
+      "type": "object", "additionalProperties": false,
+      "required": ["project", "episode", "slot", "location", "topic"],
+      "properties": {
+        "project": {"$ref": "#/$defs/hash"}, "episode": {"$ref": "#/$defs/hash"},
+        "slot": {"$ref": "identity.json#/$defs/slot"}, "location": {"$ref": "#/$defs/hash"},
+        "topic": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,47}$"}
+      }
+    },
+    "log": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/event"}},
+    "head": {"$ref": "#/$defs/hash"}
+  },
+  "$defs": {
+    "hash": {"$ref": "identity.json#/$defs/sha256"},
+    "key": {"type": "string", "pattern": "^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿_.-]{0,95}$"},
+    "code": {"type": "string", "pattern": "^[A-Za-z0-9一-鿿][A-Za-z0-9一-鿿_./:-]{0,159}$"},
+    "short": {"type": "string", "minLength": 1, "maxLength": 240, "pattern": "^[^\\u0000-\\u001f]+$"},
+    "config": {
+      "type": "object", "additionalProperties": false,
+      "required": ["enabled", "allow_save", "edition", "source"],
+      "properties": {
+        "enabled": {"type": "boolean"}, "allow_save": {"type": "boolean"},
+        "auto_close_delivery": {"type": "boolean"},
+        "edition": {"$ref": "#/$defs/key"}, "source": {"$ref": "#/$defs/hash"},
+        "bundle": {"$ref": "#/$defs/hash"},
+        "adoption": {
+          "type":"object","additionalProperties":false,
+          "required":["kind","parent","pins","choice"],
+          "properties":{
+            "kind":{"enum":["series","single"]}, "choice":{"enum":["inherit","adopt","off"]},
+            "pins":{"$ref":"#/$defs/hash"}, "parent":{"$ref":"notice-policy.json#/$defs/grants"},
+            "start":{"$ref":"#/$defs/hash"}
+          }
+        },
+        "local_source": {"type": "string", "minLength": 1, "maxLength": 2048}
+      }
+    },
+    "branch": {
+      "type": "object", "additionalProperties": false, "required": ["version", "entry"],
+      "properties": {
+        "version": {"$ref": "#/$defs/key"}, "entry": {"$ref": "#/$defs/key"}, "target": {"$ref": "#/$defs/key"}
+      }
+    },
+    "evidence": {
+      "type": "object", "minProperties": 1, "propertyNames": {"$ref": "#/$defs/key"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+        "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/hash"}}
+      }
+    },
+    "refs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/key"}},
+    "finding": {
+      "type": "object", "additionalProperties": false, "required": ["summary", "refs"],
+      "properties": {"summary": {"$ref": "#/$defs/short"}, "refs": {"$ref": "#/$defs/refs"},
+                     "approval_object": {"$ref": "#/$defs/short"}, "approval_ref": {"$ref": "#/$defs/key"}},
+      "dependentRequired": {"approval_ref": ["approval_object"]}
+    },
+    "findings": {"type": "object", "propertyNames": {"$ref": "#/$defs/code"}, "additionalProperties": {"$ref": "#/$defs/finding"}},
+    "codes": {"type": "array", "items": {"$ref": "#/$defs/code"}},
+    "hashes": {"type": "object", "propertyNames": {"$ref": "#/$defs/code"}, "additionalProperties": {"$ref": "#/$defs/hash"}},
+    "record": {
+      "description": "可选独立复核快照，仅接受定位摘要、缺项与范围，不接收会话回执或规则正文。",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "edition", "source", "work", "gaps", "retired", "extent", "open", "refs", "digest"],
+      "properties": {
+        "schema": {"$ref": "#/$defs/code"}, "edition": {"$ref": "#/$defs/key"}, "source": {"$ref": "#/$defs/hash"},
+        "work": {"$ref": "#/$defs/hashes"}, "refs": {"$ref": "#/$defs/hashes"},
+        "gaps": {"$ref": "#/$defs/codes"}, "retired": {"$ref": "#/$defs/codes"}, "open": {"$ref": "#/$defs/codes"},
+        "extent": {
+          "type": "object", "additionalProperties": false, "required": ["level", "dimensions", "origin"],
+          "properties": {"level": {"type": "integer", "minimum": 1, "maximum": 4},
+                         "dimensions": {"$ref": "#/$defs/codes"}, "origin": {"$ref": "#/$defs/hash"}}
+        },
+        "digest": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "review": {
+      "type": "object", "additionalProperties": false,
+      "required": ["branch", "run", "evidence", "facts", "issues"],
+      "properties": {
+        "branch": {"$ref": "#/$defs/branch"}, "previous_version": {"$ref": "#/$defs/key"},
+        "run": {"$ref": "#/$defs/key"}, "evidence": {"$ref": "#/$defs/evidence"},
+        "facts": {"$ref": "#/$defs/findings"}, "issues": {"$ref": "#/$defs/findings"},
+        "linked": {
+          "type": "object", "propertyNames": {"$ref": "#/$defs/code"},
+          "additionalProperties": {
+            "type":"object", "required":["branch","issue"], "additionalProperties":false,
+            "properties":{"branch":{"$ref":"#/$defs/branch"},"issue":{"$ref":"#/$defs/code"}}
+          }
+        },
+        "record": {"$ref": "#/$defs/record"}
+      }
+    },
+    "missing_delivery": {
+      "description": "只记录已审查原件缺失。依据是仍存在的审查登记，original 是找回时要比对的目标。",
+      "type": "object", "additionalProperties": false,
+      "required": ["branch", "run", "review", "registration", "original"],
+      "properties": {
+        "branch": {"$ref": "#/$defs/branch", "not": {"required": ["target"]}},
+        "run": {"$ref": "#/$defs/key"},
+        "review": {"$ref": "#/$defs/hash"},
+        "registration": {"$ref": "#/$defs/evidence"},
+        "original": {"$ref": "#/$defs/evidence"}
+      }
+    },
+    "closure": {
+      "type": "object", "additionalProperties": false,
+      "required": ["branch", "issue", "proof", "reason", "actor"],
+      "properties": {
+        "branch": {"$ref": "#/$defs/branch"}, "issue": {"$ref": "#/$defs/code"},
+        "proof": {"$ref": "#/$defs/evidence"}, "reason": {"$ref": "#/$defs/short"},
+        "actor": {"enum": ["human", "ai"]}, "approval": {"type": "integer", "minimum": 1}
+      }
+    },
+    "event": {
+      "type": "object", "additionalProperties": false, "required": ["base","at"],
+      "properties": {
+        "base": {"$ref": "#/$defs/hash"}, "at": {"type": "string", "maxLength": 40},
+        "config": {"$ref": "#/$defs/config"},
+        "reviews": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/review"}},
+        "scoped_parents": {"const": true},
+        "focus": {"$ref": "#/$defs/branch"}, "closure": {"$ref": "#/$defs/closure"},
+        "missing_delivery": {"$ref": "#/$defs/missing_delivery"}
+      },
+      "anyOf": [{"required": ["config"]}, {"required": ["reviews"]}, {"required": ["closure"]},
+                {"required": ["missing_delivery"]}],
+      "dependentRequired": {"focus": ["reviews"], "scoped_parents": ["reviews"]}
+    }
+  }
+}

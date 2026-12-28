@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 if __name__ == "__main__":
     sys.dont_write_bytecode = True
@@ -168,6 +169,15 @@ def check_offline_archives(version, public, skill):
 
 
 def check_tests(release, *, offline=False):
+    # 作品创建会读取新作默认。所有测试及其子进程只使用一次性用户目录。
+    with tempfile.TemporaryDirectory(prefix="muxia-tests-") as home, \
+            patch.dict(os.environ, HOME=home, USERPROFILE=home):
+        if offline:
+            os.environ.pop("MUXIA_TEST_NOTICE_SKILL", None)
+        _run_tests(release, offline)
+
+
+def _run_tests(release, offline):
     # Keep the standard discovery layout checked, even if another suite still runs.
     from unittest import defaultTestLoader
     expected = {p.relative_to(ROOT).with_suffix("").as_posix().replace("/", ".")

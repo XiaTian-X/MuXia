@@ -18,6 +18,8 @@
 
 媒体实测需要在 `PATH` 中能找到 `ffmpeg` 和 `ffprobe`。发行检查还需要本地 `v1.0.0` 标签，缺少时用 `git fetch origin tag v1.0.0` 获取。[旧版基线](https://github.com/XiaTian-X/MuXia/tree/v1.0.0)
 
+检查入口和解压验收使用临时用户目录，避免沿用机器上的创作设置。常规检查默认使用合成规则响应。核对正式版换版行为时，将 `MUXIA_TEST_NOTICE_SKILL` 指向已核准的完整 0.1.0 Skill 的实际绝对目录，再运行 `python scripts/check_repo.py` 或 `python -m unittest tests.workflow.test_notice_reader`。离线模式始终使用合成响应。正式联验应确认指定前版的首次核查匹配 `prior`、同版再次核查匹配 `current`，且不复用旧会话回执。
+
 ### 启用提交前检查
 
 本仓库的[提交前钩子](.githooks/pre-commit)需要 Python 3，会拦截被强制暂存的忽略文件和常见明文密钥。
@@ -68,7 +70,7 @@ git config --local core.hooksPath .githooks
 下面是虚构的演练。生产使用时先把开场问题交给创作者，把示例答复替换为该轮实际答复，并采用程序返回的轮次 ID。项目级立项省略集号，分集阶段始终带 `--episode`。
 
 ```sh
-python scripts/muxia_cli.py init "制作项目/旧站房"
+python scripts/muxia_cli.py init "制作项目/旧站房" --kind series
 python scripts/muxia_cli.py episode add "制作项目/旧站房" --episode EP01
 python scripts/muxia_cli.py stage open "制作项目/旧站房" --stage 01
 python scripts/muxia_cli.py stage answer "制作项目/旧站房" --run R001 --mode ai --reply "本阶段由 AI 立项和定稿，只有一人一机"
@@ -173,6 +175,65 @@ python scripts/muxia_cli.py episode identity "制作项目/旧站房" --episode 
 身份表保存在作品根的隐藏文件 `.muxia-episodes.yaml`。本机位置依据单独保存在 `private/`。登记身份的作品使用第 6 版记录包，继续支持读取第 1 至 5 版。换机后先核对确实是原作品和对应分集，再给预览命令增加 `--rebind` 并确认。重绑只核对已有编号的位置。若还有待补号的分集，请在选定的主副本单独预览并确认补号，调序也需单独办理。
 
 若复制后要另拍一部新剧，请新建作品，只转入需要的创作资料。整包还原会延续原身份。
+
+### 可选的本机专项核查
+
+专项按作品、实际分集和专项短名分别启用。仅选用某项核查时才需要对应的本机适配器。先看[专项核查与恢复](.agents/skills/muxia/references/专项核查与恢复.md)，确认采用范围以及是否允许保存，两项决定分开登记。未启用不写文件。日常 `check` 只说明原有制作检查结果。
+
+```sh
+python scripts/muxia_cli.py special context "制作项目/旧站房" --episode EP01 --json
+python scripts/muxia_cli.py special configure --help
+python scripts/muxia_cli.py special resolve --help
+```
+
+指定 `--topic` 取得唯一当前分支及其核查基线 `head`。不传定位参数时沿用已有焦点，指定 `--whole` 返回该版整集。新分支的前版须明确关联，不能按时间戳推断。旧账本以 `special history` 追溯。启用、停用、撤销保存权限和销项须由明确决定触发，均须核对读前 `--expect`。停用时同时关闭保存权限，保留原历史。
+
+开发本机适配器时，由可信调用方使用 `muxia.special.Ledger` 读取，`select` 返回当前对象、同入口相关问题与失效标志。保存前从指定作品核实轮次与材料，使用 [本机结构](rules/schemas/special-local.json) 生成复核项及可选的独立快照。通过 `special.save` 一次提交同一分集的多项核查，传入原 `expect`。历史由各次独立记录重建，每个分支的最新事件序号唯一。读取、预览和取消都不保存。同一组实质内容重复确认不会新增记录。遇到旧基线、文件变化或授权范围不明时，先重读再决定。
+
+本机记录位于作品根的 `private/专项核查/`。位置依据用于发现复制或误选，无法证明设备归属，也不能发现整个目录回滚。换机、另建永久身份或材料位置变化时，保留旧档并重新核对。公开发行清单仅包含通用实现、规则结构和说明。普通作品包不带专项台账或本地程序，不能据此推断原未结事项已清空。
+
+#### 正式内容提示的三级设置
+
+仅完整幕夏工具提供此入口。首用无权。个人偏好位于用户目录的 `.xia/muxia/video-notice.json`，作品设置位于作品私有目录的 `专项核查/采用设置.json`，每集沿用同目录下对应槽位的 `video-notice.json` 作为唯一正式核查账本。仅支持独立核准的完整 [规夏正式 Skill 0.1.0](https://github.com/XiaTian-X/GuiXia/blob/41e0b034c66816241d8df79305bc080adb7d7ad0/docs/special/releases/skill/apply-video-notice-standard/0.1.0/release.json) 及其配套规范，协议 3。指向已有的完整目录，幕夏不负责安装或联网更新。
+
+以下命令由 AI 在明确授权后分次调用。每次改变设置须从同层只读结果取 `data.expect`。示例只允许主动核查与保存，不允许自动销项。
+
+```sh
+python scripts/muxia_cli.py special defaults --json
+python scripts/muxia_cli.py special defaults --set new --skill-dir "$VERIFIED_SKILL" --allow-run yes --allow-save yes --auto-close-delivery no --expect "$BEFORE" --json
+python scripts/muxia_cli.py init "$NEW_WORK" --kind series
+python scripts/muxia_cli.py special policy "$WORK" --json
+python scripts/muxia_cli.py special policy "$WORK" --kind series --set inherit --allow-run yes --allow-save yes --expect "$WORK_BEFORE" --json
+python scripts/muxia_cli.py special policy "$WORK" --episode EP02 --json
+python scripts/muxia_cli.py special notice --help
+```
+
+- 个人 `new` 仅供之后新建的作品，改为 `manual` 后只停止未来默认。单独撤销权限时保留所需模式并加对应的 `no`。运行、保存和限型销项逐层依赖，收回上一级同时撤销下级。只允许其中一项不会补回已撤销的其他权限。
+- 新作类型用 `series` 或 `single`。类型不明先核清。旧作从作品层显式选择，空白集在首次分工答复完整时才固定。已开工、已有材料、既有试点均不自动切换。不得用 `special configure` 改写正式采用。
+- 作品或分集 `--set adopt` 明确采用，`--set inherit` 恢复上级采用选择。两者都只保留本级仍有效的权限，恢复写入或销项要在获准范围内另给对应开关，不能超出上级。对已有设置或已开工集启用时另须 `--confirm-current`。更新某集必须带其目录号。独立短片只允许单个槽位。具体核查与交接按[创作入口](.agents/skills/muxia/references/专项核查与恢复.md)办理。
+- 各层 `--set off` 会停用相应范围并保留历史。仅一次不保存时不要改默认，也不要传 `--apply`。重新启用上级不会复活旧授权，需逐层明确重新选择。旧适配器沿原授权运行，不自动改版。缺件、目录替换、错误来源或身份不符时保留历史，停止受影响的核查。
+
+正式核查在启动读取器之前和返回时都查验当前权限、分集及原件。预览只借用已有协作锁，不补建缺失的锁。撤权后不接收在途结果。核实旧批准时，同时检查同内容同对象的有效待核和返工记录，换文件名不能消除返工。同一文件多次丢失要分次报缺和复验。
+
+旧版格式 1 的原记录按历史重放。若前版有可能来自其他画幅或对象，保留原判断并标为 `parent_uncertain`，查清本分支后显式指定前版复核。新记录会标明按分支关联。旧工具可能不识别新标记或重复报缺，回退程序前另存完整账本，不能删事件或改摘要来降级。
+
+#### 已登记的交付原件找回
+
+只适用于已启用并允许保存的本集专项。第 07 阶段的成片审查须已通过，独立审查登记仍在。同路径或同摘要有后续审查时核对最新记录。按登记的编码宽高只支持整片 `wide`（宽大于高）或 `tall`（高大于宽），不推断旋转后的显示效果。方形、入口不能确定或版本号不符合专项标识要求时交给人工核查，不改写原版本号。
+
+以下为通用专项的分次调用示例。正式内容提示的授权通过上节三级设置办理。用本集的实际专项短名、原版本、入口和成片审查事件 ID 替换变量。每步从 `special context ... --json` 读取并核对当前 `data.head`，只有前一项确已完成才继续。仅在本人另行明确授权后执行第二行，首次默认关闭。未获自动销项授权也可登记缺件。
+
+```sh
+python scripts/muxia_cli.py special context "$WORK" --episode EP01 --topic "$TOPIC" --json
+python scripts/muxia_cli.py special configure "$WORK" --episode EP01 --topic "$TOPIC" --enabled yes --allow-save yes --auto-close-delivery yes --expect "$HEAD_BEFORE_GRANT"
+python scripts/muxia_cli.py special report-missing "$WORK" --episode EP01 --topic "$TOPIC" --version "$VERSION" --entry wide --review "$REVIEW_ID" --expect "$HEAD_BEFORE_REPORT"
+# 原件实际找回并放回原路径后，才调用下一行
+python scripts/muxia_cli.py special close-restored "$WORK" --episode EP01 --topic "$TOPIC" --version "$VERSION" --entry wide --review "$REVIEW_ID" --expect "$HEAD_BEFORE_CLOSE"
+```
+
+`report-missing` 只接受确实缺失的原件。工具从交付登记读取预期路径和摘要。找回后，获授权的 Agent 在制作或交接时调用 `close-restored` 重新核对登记、原路径、文件大小、SHA-256 和当前审查，成功仅追加该项决定。不会找文件、复制文件或推进阶段。查询和预览不触发写入。后续原件或审查依据变化时先待复核。旧基线被拒后重读当前分支，不能只替换 `head` 重试。
+
+将上述设置中的 `--auto-close-delivery` 改为 `no` 可单独撤销。停用专项或撤销保存也会清除此授权，重新启用不自动恢复。已保存历史继续可查。本人明确核实后可用 `special resolve --actor human` 登记决定，找回事项仍须使用原件本身作证。旧 AI 决定保留，新 AI 决定不能走通用销项入口。详见[虚构作品回归](tests/workflow/test_special_delivery.py)。
 
 ### 携带作品记录
 

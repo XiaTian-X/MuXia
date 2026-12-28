@@ -314,7 +314,7 @@ def answer_stage(root: Path, run_id, mode, reply, episode=None, human_work=None,
             run['status'] = '进行中'
         return run
 
-    return project.edit_record(root, episode, answer)
+    return project.edit_record(root, episode, answer, on_start=True)
 
 
 def revise_stage(root: Path, run_id, mode, reply, episode=None, human_work=None,

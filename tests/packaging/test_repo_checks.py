@@ -3,6 +3,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
+import os
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +13,20 @@ from tests.packaging import test_release
 
 
 class RepoChecks(unittest.TestCase):
+    def test_test_runner_isolates_user_settings_and_restores_environment(self):
+        before = dict(os.environ)
+        def inside(release, offline):
+            self.assertEqual(os.environ["HOME"], os.environ["USERPROFILE"])
+            self.assertNotEqual(os.environ["HOME"], before.get("HOME"))
+            self.assertFalse((Path.home()/".xia").exists())
+            self.assertNotIn("MUXIA_TEST_NOTICE_SKILL", os.environ)
+        with patch.dict(os.environ, MUXIA_TEST_NOTICE_SKILL="unused"), \
+                patch.object(check_repo, "_run_tests", side_effect=inside) as run:
+            check_repo.check_tests(False, offline=True)
+            run.assert_called_once()
+            self.assertEqual(os.environ["MUXIA_TEST_NOTICE_SKILL"], "unused")
+        self.assertEqual(dict(os.environ),before)
+
     def test_offline_keeps_local_packaging_checks_and_same_named_tests(self):
         class LocalCheck(unittest.TestCase):
             def test_recover_actual_file_and_origin(self):
