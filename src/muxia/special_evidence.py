@@ -48,11 +48,6 @@ def validate_evidence(episode, evidence):
                 raise storage.RecordError('依据路径包含私有名称或不可携带的文件名')
 
 
-def _stamp(info):
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
-            info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-
-
 def _regular(info):
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         raise OSError('依据须为单独的普通文件')
@@ -94,9 +89,11 @@ def _open(root, relative):
         _regular(before)
         stream = path.open('rb')
     with stream:
-        if _stamp(before) != _stamp(os.fstat(stream.fileno())):
+        path_stamp = storage.file_stamp(before)
+        handle_stamp = storage.file_stamp(os.fstat(stream.fileno()))
+        if not storage.matches_open_file(path_stamp, handle_stamp):
             raise _Unstable
-        yield stream, _stamp(before)
+        yield stream, (path_stamp, handle_stamp)
 
 
 class AccessChanged(storage.RecordError):
@@ -122,7 +119,8 @@ def _inspect(root, item, cache, guard):
             actual = cache.get(key)
             if actual is None:
                 actual = hashlib.file_digest(stream, 'sha256').hexdigest()
-            if _stamp(os.fstat(stream.fileno())) != before:
+            _, handle_stamp = before
+            if storage.file_stamp(os.fstat(stream.fileno())) != handle_stamp:
                 return 'unstable'
             # 句柄本身可能仍指向旧原件。再次从作品根核对路径的实际指向。
             with open_evidence(root, path, guard) as (_, after):

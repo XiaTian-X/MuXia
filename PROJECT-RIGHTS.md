@@ -13,7 +13,7 @@
 - 交付范围：幕夏 GitHub 源码、公开发行包和独立主 Skill 包。主 Skill 与 Git 钩子的授权清单及两种包的路径对应关系见[授权补充](DISTRIBUTION.md)。
 - 接收者：公众
 
-采用日期：2026-12-28
+采用日期：2026-12-29
 
 - 版本策略：明示跟随后续版本
 - 基准版：`yunxia-license` / `2026.12.12`，正文 SHA-256 `c58c3cd1ae0ab10ee31dc8df7ca03c772d738b65a4d17c69ef84f5e4357be6c7`，[首次正式交付](https://github.com/XiaTian-X/YunXia-Agreements/releases/tag/yunxia-license/v2026.12.12)为北京时间 2026.12.12。
@@ -94,7 +94,7 @@
 | src/muxia/new_lines.py | 62d2a38b655847a800f8376036c5b9d97609f0656156a06e9558322fce73be93 | 所选协议范围 |
 | src/muxia/notice.py | 0039eb2bee84ff8e6247c40a37cc6e9e4c989dee255c455fb0fea4aa24e01eeb | 所选协议范围 |
 | src/muxia/notice_policy.py | da12f6689b2cd7e50eca3a6d44776bcc8c8c9debbe0afa93da3272d2ffd566c0 | 所选协议范围 |
-| src/muxia/notice_reader.py | 06a69c723de189a50caf87e8b2e55a1b9d44acf489a468a7b04c36c812006bad | 所选协议范围 |
+| src/muxia/notice_reader.py | 8c9992748f2080d5b14a307b888c8df263917e9aaa08927e2a8bade461117cdb | 所选协议范围 |
 | src/muxia/project.py | aa496215d880b0b8434a4747e853e12684253e4c574e0a98d4c8c073cfe9e0c4 | 所选协议范围 |
 | src/muxia/prompts.py | 3467d2fc4dfc1e90207ac54917d6b4d8ee0abad7a35f2d4b8aa99af8f0d8d1f7 | 所选协议范围 |
 | src/muxia/publish.py | a8565125d9a5e6f3f2808782f186dbc5043ceada13670f93388ae5a2e6182324 | 所选协议范围 |
@@ -105,10 +105,10 @@
 | src/muxia/special.py | 4881f0f2b7a5fa5edd7f072fc1e7fc304a1f04975e96556784ba1f5c54ab5a2a | 所选协议范围 |
 | src/muxia/special_cli.py | 22b833a9fb8caec5160dbba462b59eea8441576248a894f6876d82329923a019 | 所选协议范围 |
 | src/muxia/special_delivery.py | 56cbc80ff5ae530ce201a3bfd7062da0ab3d49b418aed25903c1e8ec0eaf8a8f | 所选协议范围 |
-| src/muxia/special_evidence.py | 5ab8815855872bb3706e224a244b352f707cc7314009ded1541dba3891937ec9 | 所选协议范围 |
+| src/muxia/special_evidence.py | 62401b465d8e9dc6d62515a17c617009d8c8371918842fbf24fb6a5de218d8a9 | 所选协议范围 |
 | src/muxia/speech.py | 7bfcfb7ec509f0efa7bb0343256a61a02bc6d39dc05350a389e1a027d4e30ef7 | 所选协议范围 |
 | src/muxia/stages.py | 93edb476ef1c141c9b116e1665aa7fc29d2c4099abd9264e235c67312e78f9f0 | 所选协议范围 |
-| src/muxia/storage.py | a3630639040690e3ed09127def68c5ee808aaf5ec3c25d626f2e509cbcd5e453 | 所选协议范围 |
+| src/muxia/storage.py | f79a7f8dfbeaaee5a8b6622b88648e3c46a27d0b0bdba31cf487a2dd54829a6f | 所选协议范围 |
 | src/muxia/subtitles.py | 24cae4c876a4354b3eb050345f8031146dc56e2ef9ed981cc51ffe35fd68ba0c | 所选协议范围 |
 | src/muxia/takes.py | c1b2e1d4d77c2b69dc277d3b7e4bc58b5dff5ac066d5b3a3fcfd18672d8a2d39 | 所选协议范围 |
 | src/muxia/timeline.py | ac2df49e2feb4587dcd2f634b7fdce4b74c4574f478d459394a46c708048965c | 所选协议范围 |
@@ -154,13 +154,13 @@
 | tests/workflow/test_media_roots.py | dff4cd217aa7cbe103642dcaacac02c1d478ca94411a622e671a1c654fb388ee | 所选协议范围 |
 | tests/workflow/test_media_streams.py | 5135b757b26a41976473fe53fd4ec61a3efad0572a73969a869a308a5ee5e462 | 所选协议范围 |
 | tests/workflow/test_notice.py | f3640509afe2ec541b1dd8607f94140aafd290b47d42ffb6921490ec5545b2a6 | 所选协议范围 |
-| tests/workflow/test_notice_reader.py | 95355d6a05f2f27bfc6b4461d6d72d4d12864fcb71a621d8bace936d008557cf | 所选协议范围 |
+| tests/workflow/test_notice_reader.py | 597a85c70fd631b690446bb6257900506468ffe8a55139ced63bc450c0518063 | 所选协议范围 |
 | tests/workflow/test_publish.py | 4d840988eaf787b8272aaf31a4a2d894e4466a2f5cc27649caf89b49182ecc58 | 所选协议范围 |
 | tests/workflow/test_record_pack.py | fbeb5ab842267cd795221f3daa3202392e04b8d2770ca3ffed3e2487547faddb | 所选协议范围 |
 | tests/workflow/test_special.py | 7d309b17f681d41bff1dca377715867ad699ac52e0f82fc38bfce08417c9356b | 所选协议范围 |
 | tests/workflow/test_special_commands.py | e707cb1a2e8ce39a38b5c80cf8a30e8a078a5cef85bc654c3f4e33b5e8baef3e | 所选协议范围 |
 | tests/workflow/test_special_delivery.py | dcb5c70d886b172357b03641cdcc30b4f683707e7e2146b2b1e929f24a1056e1 | 所选协议范围 |
-| tests/workflow/test_special_evidence.py | 0c8ebc5b988b56fb82cc4ceac5c62433b37b394e9efbf532826092008e5ada0c | 所选协议范围 |
+| tests/workflow/test_special_evidence.py | fc8d5e5e153d541c4f389f5c1bfadcae3bb2dd5abee8b2301f7b102ff791a0c9 | 所选协议范围 |
 | tests/workflow/test_speech.py | 9daf9be456c3d37b03edf14f6cf2eed626203c75c4c96545aac5d96550af0398 | 所选协议范围 |
 | tests/workflow/test_stages.py | 91a96ab071cef56c382d7b71cec50dbc328cfd0f5ab6203046ab68ea66726cf1 | 所选协议范围 |
 | tests/workflow/test_subtitles.py | e4a03a2fcbddf62ba3fe48fc0a053fb58835efaadb78ee3dc1f81ac1c2aa0954 | 所选协议范围 |

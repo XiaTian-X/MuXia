@@ -15,10 +15,26 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
+_WINDOWS_SPLIT_CTIME = os.name == 'nt' and hasattr(os.stat_result, 'st_birthtime_ns')
 
 
 class RecordError(ValueError):
     """作品路径或持久化记录无效。"""
+
+
+def file_stamp(info):
+    """读取会改变访问时间。其余字段用于同一来源的前后复核。"""
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+            info.st_mtime_ns, getattr(info, 'st_birthtime_ns', None), info.st_ctime_ns)
+
+
+def matches_open_file(path_stamp, handle_stamp):
+    # 有独立创建时间的 Windows Python 上，lstat 的 ctime 可能仍是创建时间，
+    # fstat 的却是变更时间。旧版 Windows Python 和 POSIX 保留完整比较。
+    # 仅跨接口时排除最后一项。此后路径和句柄各自比较完整快照。
+    if _WINDOWS_SPLIT_CTIME:
+        return path_stamp[:-1] == handle_stamp[:-1]
+    return path_stamp == handle_stamp
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):

@@ -3,6 +3,7 @@ import hashlib
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -11,6 +12,21 @@ from muxia import special_evidence as files, storage
 
 def reference(path, data=b'original'):
     return {'path': path, 'sha256': hashlib.sha256(data).hexdigest()}
+
+
+def handle_metadata(*changes):
+    """保留实际文件的其他字段，按次模拟句柄返回的时间或身份差异。"""
+    fstat = os.fstat
+    offsets = iter(changes)
+
+    def read(fd):
+        info = fstat(fd)
+        values = {k: getattr(info, k) for k in dir(info) if k.startswith('st_')}
+        for key, delta in next(offsets, changes[-1]).items():
+            values[key] = values.get(key, 0) + delta
+        return SimpleNamespace(**values)
+
+    return patch.object(os, 'fstat', read)
 
 
 class SpecialEvidence(unittest.TestCase):
@@ -96,6 +112,30 @@ class SpecialEvidence(unittest.TestCase):
             self.assertEqual(digest.call_count, 3)
             self.draft.unlink()
             self.assertEqual(files.inspect_files(self.root, 'EP01', evidence, cache=cache), {'a': 'missing'})
+
+    def test_windows_path_and_handle_times_are_checked_separately(self):
+        evidence = {'a': reference(self.name)}
+        cache = {}
+        initial = dict(st_ctime_ns=100)
+        updated = dict(st_ctime_ns=200)
+        with patch.object(files, '_OPEN_AT', False), patch.object(storage, '_WINDOWS_SPLIT_CTIME', True):
+            with handle_metadata(initial, updated):
+                self.assertEqual(files.inspect_files(self.root, 'EP01', evidence, cache=cache), {'a': 'unstable'})
+            self.assertEqual(cache, {})
+            with patch.object(hashlib, 'file_digest', wraps=hashlib.file_digest) as digest:
+                for offset in (initial, initial, updated):
+                    with handle_metadata(offset):
+                        self.assertEqual(files.inspect_files(self.root, 'EP01', evidence, cache=cache), {'a': 'matched'})
+                self.assertEqual(digest.call_count, 2)
+
+    def test_open_rejects_mismatched_file_before_hashing(self):
+        evidence = {'a': reference(self.name)}
+        for split, key in [(False, 'st_ctime_ns'), (True, 'st_birthtime_ns'), (True, 'st_ino'),
+                           (True, 'st_nlink'), (True, 'st_mtime_ns')]:
+            with self.subTest(key=key), patch.object(storage, '_WINDOWS_SPLIT_CTIME', split), \
+                    handle_metadata({key: 100}), patch.object(hashlib, 'file_digest') as digest:
+                self.assertEqual(files.inspect_files(self.root, 'EP01', evidence), {'a': 'unstable'})
+                digest.assert_not_called()
 
     def test_read_interrupted_and_file_modified_during_read(self):
         evidence = {'a': reference(self.name)}

@@ -1,4 +1,5 @@
 """隔离撤权时序和前版恢复。显式指定完整正式包时用同组输入实跑，否则只模拟协议。"""
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -7,8 +8,33 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from muxia import notice, notice_policy as policy, notice_reader as reader, special, special_evidence
+from muxia import notice, notice_policy as policy, notice_reader as reader, special, special_evidence, storage
 from tests.workflow import test_notice
+from tests.workflow.test_special_evidence import handle_metadata
+
+
+class NoticeBundle(unittest.TestCase):
+    def test_verify_real_files_before_and_after_content_change(self):
+        # 默认 CI 没有正式包。只替换期望摘要，保留实际的目录、打开和整包核对。
+        root = Path(self.enterContext(TemporaryDirectory())).resolve()
+        manifest = []
+        for name in reader._FILES:
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            data = name.encode()
+            path.write_bytes(data)
+            manifest.append(f"{sha256(data).hexdigest()}  {name}\n")
+        with patch.object(reader, "BUNDLE", sha256("".join(manifest).encode()).hexdigest()):
+            self.assertEqual(len(reader.verify(root)), 64)
+            with patch.object(storage, "_WINDOWS_SPLIT_CTIME", True):
+                with handle_metadata(dict(st_ctime_ns=100)):
+                    self.assertEqual(len(reader.verify(root)), 64)
+                with handle_metadata(dict(st_ctime_ns=100), dict(st_ctime_ns=200)), \
+                        self.assertRaisesRegex(ValueError, "读取期间"):
+                    reader.verify(root)
+            (root / "SKILL.md").write_bytes(b"skill.md")
+            with self.assertRaisesRegex(ValueError, "整包摘要"):
+                reader.verify(root)
 
 
 class NoticeReader(unittest.TestCase):

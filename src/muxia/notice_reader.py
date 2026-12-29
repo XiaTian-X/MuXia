@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from .storage import RecordError
+from .storage import RecordError, file_stamp, matches_open_file
 
 
 EDITION = "0.1.0"
@@ -36,11 +36,6 @@ def _digest(data):
     return sha256(json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def _stamp(info):
-    # 读取本身可能改变访问时间，只比对对象、权限、内容和元数据变动。
-    return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
-
-
 def _tree(root):
     # 只枚举固定的五个目录。未知子目录、链接和共用文件不进入读取范围。
     if root.resolve(strict=True) != root:
@@ -57,7 +52,7 @@ def _tree(root):
             expected = {Path(p).name for p in _FOLDERS[1:] + _FILES if Path(p).parent == Path(name)}
             if set(os.listdir(path)) != expected:
                 raise RecordError("正式 Skill 目录不完整或含额外文件")
-        stamps[name] = _stamp(info)
+        stamps[name] = file_stamp(info)
     return stamps
 
 
@@ -74,10 +69,13 @@ def _bundle(directory):
         for name in _FILES:
             with open(root / name, "rb", opener=_opener) as stream:
                 info = os.fstat(stream.fileno())
-                if before[name] != _stamp(info) or info.st_size > 256_000:
+                handle_stamp = file_stamp(info)
+                if not matches_open_file(before[name], handle_stamp) or info.st_size > 256_000:
                     raise RecordError("正式 Skill 文件已变化")
                 files[name] = stream.read(256_001)
-        if _stamp(root_stat) != before["."] or _tree(root) != before:
+                if file_stamp(os.fstat(stream.fileno())) != handle_stamp:
+                    raise RecordError("读取期间正式 Skill 文件已变化")
+        if file_stamp(root_stat) != before["."] or _tree(root) != before:
             raise RecordError("核对时正式 Skill 目录已变化")
     except (OSError, RuntimeError) as exc:
         raise RecordError("无法核实正式 Skill，请核对实际目录及完整文件") from exc
