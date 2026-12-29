@@ -1,6 +1,6 @@
 # 幕夏 MùXià 仓库开发约定
 
-本文件供开发 Agent 维护仓库时使用。制作作品从[创作 Skill](.agents/skills/muxia/SKILL.md)开始。
+本文件供开发 Agent 维护仓库时使用。制作作品从[创作 Skill](.agents/skills/muxia/SKILL.md)开始。涉及已有栏目设计、动效选用或跨项目返修、交接时，即使创作者没提设计方，也按其中的[关联设计核对](.agents/skills/muxia/references/创作与交接.md#只读核对关联设计)主动查证。维护系统本身不触发查询。
 
 - 改阶段提问和产物名称先看 `rules/stages.yaml`，改记录结构先看 `rules/schemas/`。母本在 `templates/`，Python 逻辑在 `src/muxia/`，CLI 只负责输入输出。统一源码和母本在当前工作树维护；旧模板及样本以官方 [v1.0.0 标签](https://github.com/XiaTian-X/MuXia/tree/v1.0.0) 为基线。
 - 写作品仅使用显式的作品根。开发和测试用临时目录与虚构资料。改状态须复用项目锁、原子写入和 schema 校验。读取状态和检查命令保持只读。

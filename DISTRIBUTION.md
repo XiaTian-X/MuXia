@@ -4,13 +4,15 @@
 
 2026 年 12 月 28 日，夏 Xià 确认下表更新的主 Skill 入口与新增的专项核查指引沿用上述署名、基准版和后续版本选择。配套的规夏规范和 Skill 需另行取得，沿用各自许可。
 
+2026 年 12 月 29 日，夏 Xià 确认主 Skill 入口和《创作与交接》中按需查询关联设计的修订沿用上述署名、基准版和后续版本选择。
+
 ## 主 Skill 与 Git 钩子
 
 | 源码仓库路径 | 内容 SHA-256 |
 | --- | --- |
-| `.agents/skills/muxia/SKILL.md` | `62bb6ce80fa5a27d468c44f543be39858217654a52e2bf42a4c8f85adcf2321f` |
+| `.agents/skills/muxia/SKILL.md` | `ce151e7e7a98f873b4d6fdc54ac8cbec1a47f1735665727f280fc36257bde731` |
 | `.agents/skills/muxia/agents/openai.yaml` | `5634dc07d182dcd26a53513a34cc3b9a5b3727135ca427f8ef43963b8c2a76f2` |
-| `.agents/skills/muxia/references/创作与交接.md` | `49196f26a8ad82c6ca7586169fa54f6b68265983963e5f8f35267d72324a3b4a` |
+| `.agents/skills/muxia/references/创作与交接.md` | `387440caaebbea6649bb0f8f163d901120517a93e1ad08ea7e0bd0607c7bd504` |
 | `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
 | `.agents/skills/muxia/references/专项核查与恢复.md` | `dc754c3858e124e499f2c7bda8d3655ec678e725d6961fdcd0194739522f5659` |
 | `.agents/skills/muxia/references/现场剪辑与交付.md` | `0ee14d92bc6b991189844cbf88ae1423de4ffd237e15a07b093dd0ea5d87691c` |
