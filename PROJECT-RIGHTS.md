@@ -93,7 +93,7 @@
 | src/muxia/media_roots.py | 68c2e1650cc34f3f78cb0ece7c4c2e231d4d471f3b835c6d8436d6093d99fe52 | 所选协议范围 |
 | src/muxia/new_lines.py | 62d2a38b655847a800f8376036c5b9d97609f0656156a06e9558322fce73be93 | 所选协议范围 |
 | src/muxia/notice.py | 0039eb2bee84ff8e6247c40a37cc6e9e4c989dee255c455fb0fea4aa24e01eeb | 所选协议范围 |
-| src/muxia/notice_policy.py | da12f6689b2cd7e50eca3a6d44776bcc8c8c9debbe0afa93da3272d2ffd566c0 | 所选协议范围 |
+| src/muxia/notice_policy.py | 81ff5cca3b9b54a84c75960925203a2e497774e27c0c1c896ec2d0a7672ffde9 | 所选协议范围 |
 | src/muxia/notice_reader.py | 8c9992748f2080d5b14a307b888c8df263917e9aaa08927e2a8bade461117cdb | 所选协议范围 |
 | src/muxia/project.py | aa496215d880b0b8434a4747e853e12684253e4c574e0a98d4c8c073cfe9e0c4 | 所选协议范围 |
 | src/muxia/prompts.py | 3467d2fc4dfc1e90207ac54917d6b4d8ee0abad7a35f2d4b8aa99af8f0d8d1f7 | 所选协议范围 |
@@ -153,7 +153,7 @@
 | tests/workflow/test_media.py | c39ded434fc3a0df8f13bc90f36be12beeb2a43d5f1c88e43f3d8a31e7ce4af6 | 所选协议范围 |
 | tests/workflow/test_media_roots.py | dff4cd217aa7cbe103642dcaacac02c1d478ca94411a622e671a1c654fb388ee | 所选协议范围 |
 | tests/workflow/test_media_streams.py | 5135b757b26a41976473fe53fd4ec61a3efad0572a73969a869a308a5ee5e462 | 所选协议范围 |
-| tests/workflow/test_notice.py | f3640509afe2ec541b1dd8607f94140aafd290b47d42ffb6921490ec5545b2a6 | 所选协议范围 |
+| tests/workflow/test_notice.py | 442a4a1c1eba08bdb6bc19e24f754ad1093cd1d73045a373966f0c3341a4de52 | 所选协议范围 |
 | tests/workflow/test_notice_reader.py | 597a85c70fd631b690446bb6257900506468ffe8a55139ced63bc450c0518063 | 所选协议范围 |
 | tests/workflow/test_publish.py | 4d840988eaf787b8272aaf31a4a2d894e4466a2f5cc27649caf89b49182ecc58 | 所选协议范围 |
 | tests/workflow/test_record_pack.py | fbeb5ab842267cd795221f3daa3202392e04b8d2770ca3ffed3e2487547faddb | 所选协议范围 |

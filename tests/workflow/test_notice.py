@@ -75,6 +75,40 @@ class Adoption(unittest.TestCase):
         self.assertTrue(self.book().context()["allow_save"])
         self.read.assert_not_called()
 
+    def test_personal_settings_create_each_private_directory(self):
+        if os.name == "posix":
+            self.addCleanup(os.umask, os.umask(0o022))
+        shared = self.home/".xia"
+        local = shared/"muxia"
+        self.assertEqual(policy.settings()["mode"], "unset")
+        with self.assertRaises(ValueError), policy.personal_lock(existing_only=True):
+            self.fail("只读操作不能建锁")
+        self.assertFalse(shared.exists())
+
+        self.consent()
+        if os.name == "posix":
+            for directory in (shared, local):
+                self.assertEqual(directory.stat().st_mode & 0o777, 0o700)
+        self.assertFalse((shared/"projects.json").exists())
+        self.assertTrue(policy.settings()["allow_run"])
+
+    def test_personal_settings_preserve_existing_directories_and_registry(self):
+        shared = self.home/".xia"
+        local = shared/"muxia"
+        shared.mkdir(mode=0o700)
+        registry = shared/"projects.json"
+        registry.write_bytes(b"unrelated")
+        self.consent()
+        if os.name == "posix":
+            self.assertEqual(shared.stat().st_mode & 0o777, 0o700)
+            self.assertEqual(local.stat().st_mode & 0o777, 0o700)
+            shared.chmod(0o755)
+            local.chmod(0o750)
+        before = [p.stat().st_mode for p in (shared, local)]
+        self.assertTrue(self.change(choice="manual")["allow_run"])
+        self.assertEqual([p.stat().st_mode for p in (shared, local)], before)
+        self.assertEqual(registry.read_bytes(), b"unrelated")
+
     def test_existing_series_leaves_four_records_and_freezes_only_after_real_answer(self):
         self.new()
         self.start()

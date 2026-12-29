@@ -55,10 +55,20 @@ def _read(root=None):
     return data
 
 
+def _ensure_personal_dir(folder):
+    # parents=True 只将指定权限用于末级目录。共享的 .xia 也要在首次创建时显式指定。
+    for directory in (folder.parent, folder):
+        directory.mkdir(mode=0o700, exist_ok=True)
+        _require(directory.resolve() == directory, "专项设置不能使用链接")
+
+
 def _store(root, data):
     path = _path(root)
     storage.validate_data(data, SCHEMA, path)
-    path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if root is None:
+        _ensure_personal_dir(path.parent)
+    else:
+        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
     storage.atomic_write(_path(root), (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode())
 
 
@@ -66,7 +76,7 @@ def _store(root, data):
 def personal_lock(*, existing_only=False):
     path = _path().with_suffix(".lock")
     if not existing_only:
-        path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+        _ensure_personal_dir(path.parent)
     with storage.file_lock(path, existing_only=existing_only):
         yield
 
