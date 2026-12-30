@@ -123,6 +123,7 @@ def _offline_only(event, args):
 
 # 整个模块都要启动外部程序时按模块登记。混合套件精确到方法，避免漏掉同名用例。
 EXTERNAL_MODULES = {
+    "tests.workflow.test_review_media": "逐帧媒体核对",
     "tests.workflow.test_cli_sheets": "CLI 子进程",
     "tests.workflow.test_cli_voice": "CLI 子进程",
     "tests.workflow.test_media": "媒体工具",

@@ -26,6 +26,8 @@ def _parser():
     parser = Parser(prog="muxia", description="幕夏 MùXià 视频创作工作台")
     top = parser.add_subparsers(dest="command", required=True)
     from . import asset_review, generation, manuscript, publish, special_cli, subtitles, work_items
+    from . import review
+    review.add_commands(top, _leaf)
     special_cli.add_commands(top, _leaf)
     publish.add_commands(top, _leaf)
     work_items.add_commands(top, _leaf)
@@ -239,6 +241,9 @@ def _parser():
 def _dispatch(args):
     from . import project, stages, views
 
+    if args.command == "review":
+        from . import review
+        return review.dispatch(args)
     if args.command == "publish":
         from . import publish
         return publish.dispatch(args)
@@ -464,6 +469,9 @@ def _show(command, data):
         return
     if "path" in data:
         print("文件 " + data["path"])
+        if command == "review":
+            print("清单 SHA-256 " + data["manifest_sha256"])
+            print(data["notice"])
         if command == "delivery":
             if "binding" in data:
                 labels = {"roughcut": "幕夏粗剪", "handoff": "手剪交接版", "independent": "外部独立版"}

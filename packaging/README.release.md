@@ -41,6 +41,10 @@ python scripts/muxia_cli.py export "../制作项目/我的短片" --episode EP01
 
 由约定的定稿人选定后，可用 `voice adopt` 登记导出结果中的完整摘要。跨设备的记录包会带上已采用的语音工单及其历史版本。录音与实际合成另在素材制作阶段办理。
 
+## 本地互动审阅
+
+完整解压包可运行 `python scripts/muxia_cli.py review --help`。用 `board` 逐镜看图、预演和导出批注，`cue` 对画跟读，`watch` 看单版或对照两版。用 `desk` 按核准的剪辑计划把三者连起来。生成独立目录后先用 `verify` 核对作品与副本，或用 `inspect` 仅核对副本。打开 `index.html` 审阅，关闭前保存进度。全开源用字请指定核准的字体及配套许可。媒体需要 FFmpeg 和 FFprobe。详见[离线审阅的输入、时码与交接](.agents/skills/muxia/references/现场剪辑与交付.md#离线审阅副本)。
+
 ## 分镜、后期与旧项目
 
 阶段 03 导出故事顺序的分镜表，阶段 04 导出现场顺序的拍摄单。纸面改动可以按镜头或台词编号登记，再交对应阶段的定稿人合入。图像、视频与音乐任务使用同一份分集任务表，语音使用独立台本。本地入口为 `export --kind storyboard`、`export --kind shooting` 和 `export --kind creative`。[创作任务母本](templates/episode/创作任务.yaml)
