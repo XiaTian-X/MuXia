@@ -10,13 +10,15 @@
 
 2027 年 1 月 1 日，夏 Xià 确认《现场剪辑与交付》中新增的资料库指引沿用上述署名、基准版和后续版本选择。作品、媒体、验证数据和第三方内容不在本次授权范围内。
 
+2027 年 1 月 1 日，夏 Xià 确认《创作与交接》中关于设备号变化和关联设计身份核对的修订沿用上述署名、基准版和后续版本选择。本机登记、配置和作品资料不在本次授权范围内。
+
 ## 主 Skill 与 Git 钩子
 
 | 源码仓库路径 | 内容 SHA-256 |
 | --- | --- |
 | `.agents/skills/muxia/SKILL.md` | `ce151e7e7a98f873b4d6fdc54ac8cbec1a47f1735665727f280fc36257bde731` |
 | `.agents/skills/muxia/agents/openai.yaml` | `5634dc07d182dcd26a53513a34cc3b9a5b3727135ca427f8ef43963b8c2a76f2` |
-| `.agents/skills/muxia/references/创作与交接.md` | `387440caaebbea6649bb0f8f163d901120517a93e1ad08ea7e0bd0607c7bd504` |
+| `.agents/skills/muxia/references/创作与交接.md` | `03b2828896d9431ba18b69e3dc56d088a6bccaa2b8f94e63668820d8b1d9cb56` |
 | `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
 | `.agents/skills/muxia/references/专项核查与恢复.md` | `dc754c3858e124e499f2c7bda8d3655ec678e725d6961fdcd0194739522f5659` |
 | `.agents/skills/muxia/references/现场剪辑与交付.md` | `af8aa7ee88c443dbb9a9283f2a34b379a6575937137112d4d1755ad0d02d7a78` |
