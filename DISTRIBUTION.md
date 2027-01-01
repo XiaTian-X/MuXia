@@ -8,6 +8,8 @@
 
 2026 年 12 月 30 日，夏 Xià 确认《现场剪辑与交付》中新增的离线审阅指引沿用上述署名、基准版和后续版本选择。审阅使用的作品、媒体和第三方字体不在授权范围内。
 
+2027 年 1 月 1 日，夏 Xià 确认《现场剪辑与交付》中新增的资料库指引沿用上述署名、基准版和后续版本选择。作品、媒体、验证数据和第三方内容不在本次授权范围内。
+
 ## 主 Skill 与 Git 钩子
 
 | 源码仓库路径 | 内容 SHA-256 |
@@ -17,7 +19,7 @@
 | `.agents/skills/muxia/references/创作与交接.md` | `387440caaebbea6649bb0f8f163d901120517a93e1ad08ea7e0bd0607c7bd504` |
 | `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
 | `.agents/skills/muxia/references/专项核查与恢复.md` | `dc754c3858e124e499f2c7bda8d3655ec678e725d6961fdcd0194739522f5659` |
-| `.agents/skills/muxia/references/现场剪辑与交付.md` | `a29a80a5268656331c7c80fe192240d758f73976c88b09a9f7695cbda6000df1` |
+| `.agents/skills/muxia/references/现场剪辑与交付.md` | `af8aa7ee88c443dbb9a9283f2a34b379a6575937137112d4d1755ad0d02d7a78` |
 | `.githooks/muxia_secret_checks.py` | `4a9df0c378685d289a07cd93db6241f4fd61cdc1f290b5f1946b1179271d9ba2` |
 | `.githooks/pre-commit` | `b610d0ca906b30282143e98e699d3e1d89be5ddf5c7858a825df7801a41210f3` |
 

@@ -41,6 +41,10 @@ python scripts/muxia_cli.py export "../制作项目/我的短片" --episode EP01
 
 由约定的定稿人选定后，可用 `voice adopt` 登记导出结果中的完整摘要。跨设备的记录包会带上已采用的语音工单及其历史版本。录音与实际合成另在素材制作阶段办理。
 
+## 资料盘点与增量保存
+
+用 `python scripts/muxia_cli.py library --help` 查看盘点、增量保存、角色整理和波形缓存隔离入口。先核对预览，保留原作品，用新目录还原。详见[资料保存与独立恢复](.agents/skills/muxia/references/现场剪辑与交付.md#盘点与保存作品资料)。
+
 ## 本地互动审阅
 
 完整解压包可运行 `python scripts/muxia_cli.py review --help`。用 `board` 逐镜看图、预演和导出批注，`cue` 对画跟读，`watch` 看单版或对照两版。用 `desk` 按核准的剪辑计划把三者连起来。生成独立目录后先用 `verify` 核对作品与副本，或用 `inspect` 仅核对副本。打开 `index.html` 审阅，关闭前保存进度。全开源用字请指定核准的字体及配套许可。媒体需要 FFmpeg 和 FFprobe。详见[离线审阅的输入、时码与交接](.agents/skills/muxia/references/现场剪辑与交付.md#离线审阅副本)。

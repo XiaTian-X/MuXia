@@ -26,7 +26,8 @@ def _parser():
     parser = Parser(prog="muxia", description="幕夏 MùXià 视频创作工作台")
     top = parser.add_subparsers(dest="command", required=True)
     from . import asset_review, generation, manuscript, publish, special_cli, subtitles, work_items
-    from . import review
+    from . import library, review
+    library.add_commands(top, _leaf)
     review.add_commands(top, _leaf)
     special_cli.add_commands(top, _leaf)
     publish.add_commands(top, _leaf)
@@ -241,6 +242,9 @@ def _parser():
 def _dispatch(args):
     from . import project, stages, views
 
+    if args.command == "library":
+        from . import library
+        return library.dispatch(args)
     if args.command == "review":
         from . import review
         return review.dispatch(args)
@@ -449,6 +453,9 @@ def _show_run(run):
 
 
 def _show(command, data):
+    if command == "library":
+        from . import library
+        return library.show(data)
     if command == "special":
         from . import special_cli
         return special_cli.show(data)
