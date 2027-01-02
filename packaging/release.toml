@@ -49,6 +49,7 @@ resources = [
   "rules/schemas/identity.json",
   "rules/schemas/identity-local.json",
   "rules/schemas/special-local.json",
+  "rules/schemas/special-locations.json",
   "rules/schemas/notice-policy.json",
 ]
 
@@ -77,6 +78,8 @@ files = [
   "src/muxia/project.py",
   "src/muxia/identity.py",
   "src/muxia/special.py",
+  "src/muxia/location_apfs.py",
+  "src/muxia/special_locations.py",
   "src/muxia/special_cli.py",
   "src/muxia/special_delivery.py",
   "src/muxia/special_evidence.py",

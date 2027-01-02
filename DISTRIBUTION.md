@@ -12,6 +12,8 @@
 
 2027 年 1 月 1 日，夏 Xià 确认《创作与交接》中关于设备号变化和关联设计身份核对的修订沿用上述署名、基准版和后续版本选择。本机登记、配置和作品资料不在本次授权范围内。
 
+2027 年 1 月 2 日，夏 Xià 确认《专项核查与恢复》中关于本机位置核验和迁址的修订沿用上述署名、基准版和后续版本选择。作品、授权记录、本机位置凭证和验证数据不在本次授权范围内。
+
 ## 主 Skill 与 Git 钩子
 
 | 源码仓库路径 | 内容 SHA-256 |
@@ -20,7 +22,7 @@
 | `.agents/skills/muxia/agents/openai.yaml` | `5634dc07d182dcd26a53513a34cc3b9a5b3727135ca427f8ef43963b8c2a76f2` |
 | `.agents/skills/muxia/references/创作与交接.md` | `03b2828896d9431ba18b69e3dc56d088a6bccaa2b8f94e63668820d8b1d9cb56` |
 | `.agents/skills/muxia/references/平台适配.md` | `34d1c6557ef7b66e773b1b349f25bc497c3c1deddc78a305ba093fff55de079d` |
-| `.agents/skills/muxia/references/专项核查与恢复.md` | `dc754c3858e124e499f2c7bda8d3655ec678e725d6961fdcd0194739522f5659` |
+| `.agents/skills/muxia/references/专项核查与恢复.md` | `3dbdaa08d1b7e79ba743d8cf2a87ac9477cc492a0d74f976537f4702d952a0b6` |
 | `.agents/skills/muxia/references/现场剪辑与交付.md` | `af8aa7ee88c443dbb9a9283f2a34b379a6575937137112d4d1755ad0d02d7a78` |
 | `.githooks/muxia_secret_checks.py` | `4a9df0c378685d289a07cd93db6241f4fd61cdc1f290b5f1946b1179271d9ba2` |
 | `.githooks/pre-commit` | `b610d0ca906b30282143e98e699d3e1d89be5ddf5c7858a825df7801a41210f3` |

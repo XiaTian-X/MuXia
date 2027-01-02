@@ -7,7 +7,7 @@ from pathlib import Path
 import stat
 from uuid import uuid4
 
-from . import identity, notice_reader as reader, project, special, storage
+from . import identity, notice_reader as reader, project, special, special_locations, storage
 from .special import _require, digest
 
 
@@ -40,15 +40,18 @@ def _binding(root=None, *, staged=None, pid=None):
     info = (staged or base).stat()
     if root and not pid:
         pid = project.open_record(root)["project_id"]
-    return digest([identity._host(), str(base), info.st_dev, info.st_ino,
+    name, device = ((str(base), info.st_dev) if staged else
+                    special_locations.coordinates(base, info, pid=pid))
+    return digest([identity._host(), name, device, info.st_ino,
                    getattr(info, "st_birthtime", None), pid])
 
 
 def _read(root=None):
     path = _path(root)
-    if not path.exists():
+    raw = special_locations.policy_bytes(root, path)
+    if raw is None:
         return None
-    data = json.loads(path.read_bytes().decode(), object_pairs_hook=special._unique)
+    data = json.loads(raw.decode(), object_pairs_hook=special._unique)
     storage.validate_data(data, SCHEMA, path)
     _require(data["scope"] == ("work" if root else "personal") and data["binding"] == _binding(root)
              and data["pins"] == PINS, "采用设置的位置、作品或来源已变，请核实，勿跨机沿用")
@@ -62,14 +65,16 @@ def _ensure_personal_dir(folder):
         _require(directory.resolve() == directory, "专项设置不能使用链接")
 
 
-def _store(root, data):
+def _store(root, data, *, creating=False):
     path = _path(root)
     storage.validate_data(data, SCHEMA, path)
     if root is None:
         _ensure_personal_dir(path.parent)
     else:
         path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
-    storage.atomic_write(_path(root), (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode())
+    raw = (json.dumps(data, ensure_ascii=False, indent=2)+"\n").encode()
+    if creating or not special_locations.write_decision(root, _path(root), raw):
+        storage.atomic_write(_path(root), raw)
 
 
 @contextmanager
@@ -136,7 +141,7 @@ def new_work(root, pid, kind):
                 live = _available(owner)
                 data = _work(root, None, kind or "unknown", live, live, staged=staged, pid=pid)
             if data is not None:
-                _store(staged, data)
+                _store(staged, data, creating=True)
                 if kind is None:
                     logging.getLogger(__name__).warning(
                         "内容提示尚未确定作品类型。请在分集开工前用 special policy 明确 "
@@ -245,7 +250,8 @@ def _tier(root, slot):
     keys = _available(work, live_parent) if root else live_parent
     view = dict(scope="episode" if slot is not None else "work" if root else "personal",
                 mode=(settings or {}).get("mode","unset"), kind=(work or {}).get("kind"),
-                expect=digest([PINS,_binding(root),owner,work,book and book.head,record]))
+                expect=digest([PINS,_binding(root),owner,work,book and book.head,record,
+                               special_locations.epoch(root,slot)]))
     if book:
         view.update(head=book.head, started=not _empty(root,slot,record))
         if managed(book):

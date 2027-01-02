@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema_version", "salt", "home", "works", "checksum","policy"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "salt": {"type":"string", "pattern":"^[0-9a-f]{32}$"},
+    "home": {"$ref":"#/$defs/site"},
+    "policy":{"$ref":"#/$defs/optional_hash"},
+    "skill": {"$ref":"#/$defs/site"},
+    "works": {
+      "type":"object", "minProperties":1,
+      "propertyNames":{"$ref":"#/$defs/hash"},
+      "additionalProperties":{
+        "type":"object", "additionalProperties":false,
+        "required":["site","origin","revision","episodes","history","policy"],
+        "properties":{
+          "site":{"$ref":"#/$defs/site"},
+          "origin":{"type":"string","minLength":1},
+          "revision":{"type":"integer","minimum":1},
+          "policy":{"$ref":"#/$defs/optional_hash"},
+          "history":{
+            "type":"object", "propertyNames":{"$ref":"identity.json#/$defs/slot"},
+            "additionalProperties":{
+              "type":"object", "minProperties":1,
+              "propertyNames":{"pattern":"^[a-z][a-z0-9_-]{0,47}$"},
+              "additionalProperties":{"$ref":"#/$defs/hash"}
+            }
+          },
+          "episodes":{
+            "type":"object", "propertyNames":{"$ref":"identity.json#/$defs/slot"},
+            "additionalProperties":{"$ref":"#/$defs/hash"}
+          }
+        }
+      }
+    },
+    "checksum": {"$ref":"#/$defs/hash"}
+  },
+  "$defs":{
+    "optional_hash":{"anyOf":[{"type":"null"},{"$ref":"#/$defs/hash"}]},
+    "hash":{"type":"string","pattern":"^[0-9a-f]{64}$"},
+    "site":{
+      "type":"object","additionalProperties":false,"required":["path","device","seal"],
+      "properties":{
+        "path":{"type":"string","minLength":1},
+        "device":{"type":"integer","minimum":1},
+        "seal":{"$ref":"#/$defs/hash"}
+      }
+    }
+  }
+}

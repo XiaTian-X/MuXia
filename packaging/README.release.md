@@ -29,6 +29,8 @@ python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
 
 首次设置用 `special defaults --help`，已有作品用 `special policy --help`。先看当前选择和操作范围，仅在本人明确授权后变更。运行、保存、原件找回销项分别决定。换版与重复报缺详见[专项核查与恢复](.agents/skills/muxia/references/专项核查与恢复.md)。
 
+在同一台 Mac 的启动 APFS 数据卷上，可用 `special location 作品根 --json` 预览原目录的专项位置核验。每个作品在原址分别固定后，设备号变化时可自动核实原件。同卷改址须另行确认，先读[本机位置与迁址步骤](.agents/skills/muxia/references/专项核查与恢复.md#核对本机位置与迁址)。复制、换机和跨卷不得自动沿用旧授权。
+
 ## 从台词生成配音工单
 
 从空白起稿时可先取用剧本母本。将带台词编号的工作稿放在本集 `剧本.fountain`，用语音任务母本填写本集 `提示词/语音任务.yaml`。角色需要统一声线时，可填写作品的 `系列设定/声音卡.yaml`。[剧本母本](templates/episode/剧本.fountain) · [语音任务母本](templates/episode/语音任务.yaml) · [声音卡母本](templates/project/声音卡.yaml)

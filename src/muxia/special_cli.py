@@ -5,6 +5,14 @@ from . import project, special
 def add_commands(top, leaf):
     group = top.add_parser("special",help="核对本机启用的专项、独立分支和未结事项").add_subparsers(
         dest="action",required=True)
+    location = leaf(group, "location", "核对本机专项位置，或确认同卷原目录迁址", episodes="none")
+    location.set_defaults(episode=None)
+    location.allow_abbrev = False
+    prior = location.add_mutually_exclusive_group()
+    prior.add_argument("--previous-device", type=int, help="仅限首次恢复，从可信原址记录核实的旧设备号")
+    prior.add_argument("--from", dest="source", help="已核准后同卷改址时指定刚腾空的原绝对路径")
+    location.add_argument("--apply", action="store_true", help="仅写本机位置凭证，不移动目录或改变授权")
+    location.add_argument("--expect", help="原参数预览给出的本次核对值")
     defaults = group.add_parser("defaults", help="只读查看或明确设置本机内容提示默认")
     defaults.set_defaults(project=None, episode=None, kind=None)
     defaults.add_argument("--json", action="store_true")
@@ -66,6 +74,10 @@ def add_commands(top, leaf):
 
 def dispatch(args):
     root,slot = args.project,args.episode
+    if args.action == "location":
+        from .special_locations import location
+        return location(root, previous_device=args.previous_device, source=args.source,
+                        apply=args.apply, expect=args.expect)
     if args.action in ("defaults","policy"):
         from . import notice_policy
         return notice_policy.settings(root,slot,choice=args.set,expect=args.expect,kind=args.kind,
@@ -112,6 +124,13 @@ def dispatch(args):
 
 
 def show(data):
+    if "ledgers" in data:
+        print("专项位置",data["action"],"· 分集",len(data["episodes"]),"· 已重放账本",data["ledgers"])
+        if data["needs_write"]:
+            print("请独立核准原件、目录与变更范围后，再以相同参数追加 --apply --expect", data["expect"])
+        else:
+            print("本机位置已核实。未迁移文件、未写入授权或登记。")
+        return
     if data.get("parent_uncertain"):
         print("旧记录的前版归属待核。请核清同一入口和对象，再用 --previous-version 指定前版。")
     if "scope" in data and "mode" in data:

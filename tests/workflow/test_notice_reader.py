@@ -259,15 +259,17 @@ class NoticeReader(unittest.TestCase):
             self.commit(previous="v1",entry=entry)
         # 旧账曾自动给同名的另一画幅写入前版号。必须明确该画幅的前版才可续核。
         book = self.book()
-        book.head = special.digest(book.identity)
-        for event in book.log:
+        # 只改造合成旧档的摘要链，不能把现场并发确认值写入历史。
+        document = book.document()
+        document["head"] = special.digest(book.identity)
+        for event in document["log"]:
             event.pop("scoped_parents",None)
-            event["base"] = book.head
-            book.head = special.digest(event)
-        book.path.write_bytes(special.serialize(book))
+            event["base"] = document["head"]
+            document["head"] = special.digest(event)
+        book.path.write_text(json.dumps(document), encoding="utf-8")
         with self.assertRaisesRegex(ValueError,"previous-version"):
             self.check(entry="tall")
-        self.assertEqual(self.book().head,book.head)
+        self.assertEqual(self.book().document(),document)
         result = self.commit(previous="v1",entry="tall")
         self.assertFalse(result["parent_uncertain"])
         self.assertTrue(result["changed"])

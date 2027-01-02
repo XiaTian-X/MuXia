@@ -101,12 +101,14 @@ def _host():
 
 
 def _location(root, slot):
+    from .special_locations import episode_coordinates
     if not _path(root, f'分集/{slot}/制作记录.yaml').is_file():
         raise ValueError(f'{slot} 缺少分集制作记录，请先恢复原集')
     project.open_record(root, slot)
     folder = _path(root, f'分集/{slot}')
     stat = folder.stat()
-    return _digest([_host(), os.path.normcase(str(folder)), stat.st_dev, stat.st_ino,
+    name, device = episode_coordinates(root, slot, folder, stat)
+    return _digest([_host(), os.path.normcase(name), device, stat.st_ino,
                     getattr(stat, 'st_birthtime', None)])
 
 
@@ -184,7 +186,7 @@ def _locations(root, rows):
     return {slot:_location(root, slot) for slot in slots}
 
 
-def _proposal(pid, history, rows, local, locations, labels, rebind, proposed=None):
+def _proposal(pid, history, rows, local, locations, labels, rebind, proposed=None, *, epoch=None):
     if type(rebind) is not bool:
         raise ValueError('rebind 须为布尔值')
     if rebind and not rows:
@@ -212,22 +214,30 @@ def _proposal(pid, history, rows, local, locations, labels, rebind, proposed=Non
         'local_sha256':_digest(local), 'locations':locations, 'rebind':rebind,
         'previous':rows, 'episodes':after, 'revision':len(history) + int(after != rows),
     }
+    if epoch:
+        ticket['location_epoch'] = epoch
     return {**ticket, 'sha256':_digest(ticket)}
 
 
 def plan(root, labels=None, *, rebind=False):
     """只读预览。拟新增的 UUID 随本次预览交给确认操作，不另行生成。"""
+    from .special_locations import epoch
     book, rows, local = _load(root)
     locations = _locations(root, rows)
-    return _proposal(book['project_id'], book['history'], rows, local, locations, labels, rebind)
+    return _proposal(book['project_id'], book['history'], rows, local, locations, labels, rebind,
+                     epoch=epoch(storage.project_location(root), identity_only=True))
 
 
 def apply(root, ticket):
     """核对完整预览。先写可携历史，再绑定本机；中途退出可用同一预览继续。"""
+    from .special_locations import epoch
     error = '身份、目录或预览已改变，请重新核对分集身份预览'
     if not isinstance(ticket, dict) or ticket.get('sha256') != _digest({k:v for k,v in ticket.items() if k != 'sha256'}):
         raise ValueError(error)
     with project.project_lock(root):
+        actual_epoch = epoch(storage.project_location(root), identity_only=True)
+        if ticket.get('location_epoch') != actual_epoch:
+            raise ValueError(error)
         book, rows, local = _load(root)
         pid, history = book['project_id'], book['history']
         locations = _locations(root, rows)
@@ -243,7 +253,8 @@ def apply(root, ticket):
         try:
             proposed = ticket['episodes']
             labels = None if ticket['rebind'] else {slot:item['label'] for slot,item in proposed.items()}
-            expected = _proposal(pid, history[:base], previous, local, locations, labels, ticket['rebind'], proposed)
+            expected = _proposal(pid, history[:base], previous, local, locations, labels, ticket['rebind'], proposed,
+                                 epoch=actual_epoch)
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise ValueError(error) from exc
         if ticket != expected:

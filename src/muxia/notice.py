@@ -5,6 +5,7 @@ import hashlib
 
 from . import notice_policy as policy, notice_reader as reader, project, special, special_delivery, special_evidence, stages
 from .special import _require, digest
+from .special_locations import epoch
 
 
 def reference(root, episode):
@@ -90,7 +91,9 @@ def check(root, episode, *, run, version, entry, paths=None, target=None, previo
                 if not held:
                     locks.enter_context(project.project_lock(root, existing_only=True))
                     locks.enter_context(policy.personal_lock(existing_only=True))
-                _require(book.stamp == special._file_stamp(book.path) and policy.live(book) == (rights, owner),
+                _require(book.stamp == special._file_stamp(book.path) and policy.live(book) == (rights, owner)
+                         and epoch(root,episode)==book.location_epoch and
+                         book.identity==special._binding(root, episode, policy.TOPIC),
                          "核查期间设置或授权已变化，请重读")
             except (OSError, ValueError, RuntimeError) as exc:
                 raise special_evidence.AccessChanged("无法核实当前核查权限或协作锁，请重读") from exc
@@ -113,7 +116,8 @@ def check(root, episode, *, run, version, entry, paths=None, target=None, previo
     def check_state():
         _require(policy.live(book,verify=True)==(rights,owner)
                  and book.stamp==special._file_stamp(book.path) and record==project.open_record(root,episode)
-                 and book.identity==special._binding(root,episode,policy.TOPIC),
+                 and book.identity==special._binding(root,episode,policy.TOPIC)
+                 and epoch(root,episode)==book.location_epoch,
                  "核查期间设置、记录或轮次发生变化，请重读")
 
     @contextmanager

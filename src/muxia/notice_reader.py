@@ -82,7 +82,9 @@ def _bundle(directory):
     lines = "".join(f"{sha256(data).hexdigest()}  {name}\n" for name, data in files.items())
     if sha256(lines.encode()).hexdigest() != BUNDLE:
         raise RecordError("正式 Skill 与核准的 0.1.0 整包摘要不符")
-    return _digest([str(root), root_stat.st_dev, root_stat.st_ino, getattr(root_stat, "st_birthtime", None)]), files
+    from .special_locations import coordinates
+    name, device = coordinates(root, root_stat, skill=True)
+    return _digest([name, device, root_stat.st_ino, getattr(root_stat, "st_birthtime", None)]), files
 
 
 def verify(directory):

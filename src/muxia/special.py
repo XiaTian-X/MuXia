@@ -10,7 +10,7 @@ import re
 import stat
 import tempfile
 
-from . import identity, project, special_delivery, stages, storage
+from . import identity, project, special_delivery, special_locations, stages, storage
 from .special_evidence import AccessChanged, inspect_files, validate_evidence
 
 
@@ -166,7 +166,8 @@ class Ledger:
         self._legacy_parents, self.uncertain = {}, set()
         self.rules_revision, self.review_rules = 0, {}
         self.config, self.focus = None, None
-        self.head = digest(self.identity)
+        self._chain = digest(self.identity)
+        self.location_epoch = special_locations.epoch(self.root, self.slot)
         self.stamp = _file_stamp(self.path)
         if self.stamp is not None:
             try:
@@ -178,9 +179,15 @@ class Ledger:
                 _require(data["identity"] == self.identity, "账本不属于本分集或原机位置已变")
                 for event in data["log"]:
                     self._append(event)
-                _require(self.head == data["head"], "专项历史末项摘要不一致")
+                _require(self._chain == data["head"], "专项历史末项摘要不一致")
             except (ValueError, RecursionError, TypeError, KeyError) as exc:
                 raise storage.RecordError("专项记录不一致，保留原件并核对身份、位置和历史，不得覆盖") from exc
+        special_locations.check_chain(self.root, self.slot, topic, self.log, self._chain)
+
+    @property
+    def head(self):
+        """调用方的并发确认值。已固定位置的旧预览不能跨迁址沿用。"""
+        return digest([self._chain, self.location_epoch]) if self.location_epoch else self._chain
 
     def check_delivery_branch(self, branch, run):
         key = _branch(branch)
@@ -204,7 +211,7 @@ class Ledger:
         return None
 
     def _append(self, event):
-        _require(event["base"] == self.head, "专项历史不连续，请核对原分支")
+        _require(event["base"] == self._chain, "专项历史不连续，请核对原分支")
         seq = len(self.log)+1
         if "config" in event:
             if self.config:
@@ -312,7 +319,7 @@ class Ledger:
             _require(note["reason"].strip() and note["reason"].isprintable(), "请提供实际复核依据")
             self.issues[key].update(status="resolved", closure=note, revision=seq)
         self.log.append(event)
-        self.head = digest(event)
+        self._chain = digest(event)
 
     def parent_for(self, branch):
         return self.parents.get(_branch(branch))
@@ -452,7 +459,7 @@ class Ledger:
             _require(_valid_run(record,row["run"]), "请先核实原轮次和实际答复")
 
     def document(self):
-        return dict(schema_version=1,identity=self.identity,log=self.log,head=self.head)
+        return dict(schema_version=1,identity=self.identity,log=self.log,head=self._chain)
 
 
 def save(root, episode, topic, *, expect, config=None, reviews=None, focus=None, closure=None):
@@ -477,6 +484,9 @@ def _save(root, episode, topic, *, expect, config=None, reviews=None, focus=None
         book = Ledger(root,episode,topic)
         from . import notice_policy
         if not notice_policy.managed(book):
+            if book.location_epoch and (config is not None or settings is not None):
+                with notice_policy.personal_lock():
+                    return _update_locked(book, expect, config, reviews, focus, closure, request, settings)
             return _update_locked(book, expect, config, reviews, focus, closure, request, settings)
         _require(config is None and settings is None and reviews is None,
                  "正式采用须通过 policy 设置，复核用 notice，不得以通用入口改写")
@@ -493,7 +503,7 @@ def _write_adoption_locked(book, config):
     _require(not book.config or book.config.get("adoption"), "不得覆盖旧专项设置")
     if book.config == config:
         return
-    book._append(dict(base=book.head, at=datetime.now(timezone.utc).isoformat(), config=config))
+    book._append(dict(base=book._chain, at=datetime.now(timezone.utc).isoformat(), config=config))
     storage.validate_data(book.document(), SCHEMA, book.path)
     _commit(book, serialize(book))
 
@@ -509,7 +519,7 @@ def _update_locked(book, expect, config=None, reviews=None, focus=None, closure=
                 _require("close" in keys, "已撤销本集自动销项权限")
     permitted()
     _require(expect == book.head, "专项记录或身份已变，请重新读取当前分支后再决定")
-    event = {"base":book.head,"at":datetime.now(timezone.utc).isoformat()}
+    event = {"base":book._chain,"at":datetime.now(timezone.utc).isoformat()}
     if settings is not None:
         config = _settings(book, **settings)
     if config is not None and config != book.config:
@@ -576,9 +586,16 @@ def _update_locked(book, expect, config=None, reviews=None, focus=None, closure=
 
 def _commit(book, raw):
     root, episode, topic = book.root, book.slot, book.identity["topic"]
-    _require(_binding(root,episode,topic)==book.identity, "分集身份或位置已变，请重新预览")
+    _require(_binding(root,episode,topic)==book.identity and
+             special_locations.epoch(root,episode)==book.location_epoch, "分集身份或位置已变，请重新预览")
     path = _path(root,episode,topic)
     _require(_file_stamp(path)==book.stamp,"专项原件在确认期间已变化，请重新核实")
+    # 首次答复的自动继承随制作答复一起成功或回滚，后续显式授权另核历史锚点。
+    config = book.log[-1].get("config")
+    if config and book.location_epoch and "start" not in config.get("adoption", {}):
+        path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        if special_locations.write_decision(root, _path(root,episode,topic), raw, book=book):
+            return dict(head=book.head,revision=len(book.log),changed=True)
     if book.stamp is None:
         path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
         # 初次建立只允许新增。即使非协作程序同时创建同名文件也不覆盖。
@@ -596,8 +613,10 @@ def _commit(book, raw):
 def discover(root, episode):
     """只查约定位置。专项损坏不应拦住普通制作，也不能伪装成从未启用。"""
     try:
-        directory = _folder(_root(root), episode)
-        names = sorted(p.stem for p in directory.glob("*.json")) if directory.is_dir() else []
+        root = _root(root)
+        directory = _folder(root, episode)
+        names = sorted({p.stem for p in directory.glob("*.json")} |
+                       set(special_locations.required_topics(root, episode)))
     except (OSError, ValueError, RuntimeError):
         return [{"state":"inconsistent"}]
     found = []

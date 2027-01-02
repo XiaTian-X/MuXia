@@ -13,7 +13,7 @@
 - 交付范围：幕夏 GitHub 源码、公开发行包和独立主 Skill 包。主 Skill 与 Git 钩子的授权清单及两种包的路径对应关系见[授权补充](DISTRIBUTION.md)。
 - 接收者：公众
 
-采用日期：2027-01-01
+采用日期：2027-01-02
 
 - 版本策略：明示跟随后续版本
 - 基准版：`yunxia-license` / `2026.12.12`，正文 SHA-256 `c58c3cd1ae0ab10ee31dc8df7ca03c772d738b65a4d17c69ef84f5e4357be6c7`，[首次正式交付](https://github.com/XiaTian-X/YunXia-Agreements/releases/tag/yunxia-license/v2026.12.12)为北京时间 2026.12.12。
@@ -34,15 +34,15 @@
 | .gitignore | 3f6c93591c42ca2dc4cac8ec9099f10b7d46ccbc133162a3ae2c20b91a687792 | 所选协议范围 |
 | AGENTS.md | 7297f1d1b66336afe552434ad5f57c5cb9623dc9a841fa48c51ba0ca74abd8fb | 所选协议范围 |
 | CONTRIBUTING.md | 13480b8c10a0f1b0e42d5de1dbdbab64fa0017413dd8616f1c8d2bc40839d571 | 所选协议范围 |
-| DISTRIBUTION.md | e13db7523d583ff6ae4029d37b5df12ee286e3d287e0e82e8b519309d600aefb | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
+| DISTRIBUTION.md | 97554a6f4a8704f48a35701996b018690e72d294dce4a129b14714fc8555c277 | 所选协议范围<br>公开说明：本文件同时列明主 Skill 与 Git 钩子按同一基准版及选版条件授权的具体文件和摘要。 |
 | README.md | e572168ded3581748f56769f93a2635c2aa4de81bba8a78d8dd7a489f69383aa | 所选协议范围<br>公开说明：授权覆盖本项目原创文字。外链幕夏标识 r1 由夏 Xià 按《允夏品牌标识展示许可证》2026.12.12 单独授权，图样范围和后续选版条件见标识使用声明。 |
 | docs/standards/guixia/project-readme.md | 23579f0ccbe8d8ce95341966372fef952a4e047e4df176ee7a7e69e7af6c44f4 | 排除于本次授权 |
 | docs/归档/统一工作流早期实施与验证.md | 8c149ff4f60a7ea01fcd27f4fb4d36ad0cc3e1f6f616f9119920d73551807996 | 所选协议范围 |
 | docs/设计/分项定稿与制作衔接.md | 7a0067b404367c0260bfdc61243e38b11f3f551d3c0603cae617aae2b8bd4db8 | 所选协议范围 |
 | docs/设计/工程结构与开发规范.md | 9a3f2b987a6813b54ed32f25c3000fa656efd8bccac5ab668d05b4f23a93e07f | 所选协议范围 |
 | docs/设计/统一创作模板重构方案.md | ee3b4b32053619ba87d29ee7f8b2efba5c536e143201bbc994a4f8fda3d883fd | 所选协议范围 |
-| packaging/README.release.md | b824672dbf4fdc818433d6871056d4db73f09ced9e2f49c0950d0f90b4a6a415 | 所选协议范围 |
-| packaging/release.toml | 7db8ef2288b5359396424f47a2bafa1f11eee2947fa8a4cc9476a56b7486fee6 | 所选协议范围 |
+| packaging/README.release.md | 6f65be0671b05e6c8bf64e0da93fb7e764549030d565787e01b912a7d13fabdf | 所选协议范围 |
+| packaging/release.toml | 603185bcac98579973478075c819963426b37f9874c44048742aae632eab15d7 | 所选协议范围 |
 | pyproject.toml | 325f716e8d9784326b09eaeda9bc77612903dd031e2682c01e9a6d7c865d537c | 所选协议范围<br>公开说明：所列第三方依赖由用户另行安装，各自适用其原有许可。 |
 | rules/reviews.yaml | 331d034b4c2791d3674a4b52fdc0b0bbcfef66af9388d08d50e2fd5ec691e743 | 所选协议范围 |
 | rules/schemas/brief.json | 9fb83eb1b513fa9333781dce79d00e066037050448f8647787a917da312a869e | 所选协议范围 |
@@ -64,6 +64,7 @@
 | rules/schemas/publish.json | 905b1781cb35fb6cca6aeb8c7b0618c801b7dd59dcb1551dba4d14e8d2ccdc73 | 所选协议范围 |
 | rules/schemas/series.json | 8fc9dcb5b53e37f9f3714aa5a598e5c46858d9d728466b84a86c2949b44a58ff | 所选协议范围 |
 | rules/schemas/special-local.json | bbe6e61f0575cc7cff5e33dc3b4d4f030fb2e3879fde9fec0fa3f52b628b91b3 | 所选协议范围 |
+| rules/schemas/special-locations.json | 4b4818fcad0094ab51e3b5b70350d60a56c79771adbd6291f44088c08e63c4f2 | 所选协议范围 |
 | rules/schemas/stages.schema.json | 8ebd2d6a40eab476cbebd2cc8336716db43a63b8dae75f15ce55d4131491260e | 所选协议范围 |
 | rules/schemas/storyboard.json | 79cbd1059d0c1889cd334bf999670b0135e37345f250f7c52524e944be964cac | 所选协议范围 |
 | rules/schemas/take-notes.json | d55e1d8cfd9469f7ba1133887fd749b592bddf12a9bcd5a84420af65d67642c8 | 所选协议范围 |
@@ -81,7 +82,7 @@
 | src/muxia/delivery.py | 621dc9081efa7e726d889eb769135dd919ed4d3e2f2b3548e3273b2b5f4a9a6b | 所选协议范围 |
 | src/muxia/field_notes.py | 760582282726ac6b739c256428d1e33d36f99806ab071b7f1f5c9d88c6660790 | 所选协议范围 |
 | src/muxia/generation.py | d42c641503cd6ba7e985eb503df35f83a188db0455555b1ebc961d581e870d4c | 所选协议范围 |
-| src/muxia/identity.py | 5e6ceec2af7dc4406a61317a14a607dbe9f0bd8709ff704a4d1d370eb82392e8 | 所选协议范围 |
+| src/muxia/identity.py | 34fc65fcd993149c14d6f4c784067c9c4ef7b669b89724ae7ac242bd33add496 | 所选协议范围 |
 | src/muxia/job_grants.py | 5f97ffa37ba7004b9c25b979707a153839d7ac96ea8abd59a132cf7cfb854892 | 所选协议范围 |
 | src/muxia/jobs.py | bba4b9a4f6a9c6bda4111f75d697b49f80aa66a96fedffdc9c5d342bd8fee95d | 所选协议范围 |
 | src/muxia/legacy.py | 74814bb321e71b20382d1a0e34e758fd9afc2fd9aef375eb2c02d2db7ace060e | 所选协议范围 |
@@ -93,13 +94,14 @@
 | src/muxia/library_files.py | 9615eb0aceaf6147de01e41ab22830c9570b0806348dc57a2d2266a5e80c04f0 | 所选协议范围 |
 | src/muxia/library_inspect.py | 3a191589881054d3dafe5d1e93aa9d9c7cef17f3e61744e004eaf06e0a1060da | 所选协议范围 |
 | src/muxia/library_versions.py | 2681d0b6c91b38831857b1de0d1bd2eb84f352006826a1efd994551e15e7c078 | 所选协议范围 |
+| src/muxia/location_apfs.py | b91865b93629a957428c215e4923c5778251d3c01d9ec2cd655088c4ca7b47e6 | 所选协议范围 |
 | src/muxia/manuscript.py | d2768c61a74b93c7c77ee19821d3ee70ef7e4c8325092609e598f9633ffc1bc6 | 所选协议范围 |
 | src/muxia/media.py | e044b46e9fe83c43647073a40edf0b54299f21307b085c9ac9e39c527a4f9dd1 | 所选协议范围 |
 | src/muxia/media_roots.py | 68c2e1650cc34f3f78cb0ece7c4c2e231d4d471f3b835c6d8436d6093d99fe52 | 所选协议范围 |
 | src/muxia/new_lines.py | 62d2a38b655847a800f8376036c5b9d97609f0656156a06e9558322fce73be93 | 所选协议范围 |
-| src/muxia/notice.py | 0039eb2bee84ff8e6247c40a37cc6e9e4c989dee255c455fb0fea4aa24e01eeb | 所选协议范围 |
-| src/muxia/notice_policy.py | 81ff5cca3b9b54a84c75960925203a2e497774e27c0c1c896ec2d0a7672ffde9 | 所选协议范围 |
-| src/muxia/notice_reader.py | 8c9992748f2080d5b14a307b888c8df263917e9aaa08927e2a8bade461117cdb | 所选协议范围 |
+| src/muxia/notice.py | 9d141cdd073f1adb77f07464ad7167f5c515441ee70a925ef0ff98cb14e22b9b | 所选协议范围 |
+| src/muxia/notice_policy.py | c5ebe1f7aef99531c7c9e357eea7556136e266b688cbce2e4c75278c5c6356a1 | 所选协议范围 |
+| src/muxia/notice_reader.py | 6485365e0ece817e056d28e74406c05adbd1aa5f1b21564145b6a0f36c2135e5 | 所选协议范围 |
 | src/muxia/project.py | aa496215d880b0b8434a4747e853e12684253e4c574e0a98d4c8c073cfe9e0c4 | 所选协议范围 |
 | src/muxia/prompts.py | 3467d2fc4dfc1e90207ac54917d6b4d8ee0abad7a35f2d4b8aa99af8f0d8d1f7 | 所选协议范围 |
 | src/muxia/publish.py | a8565125d9a5e6f3f2808782f186dbc5043ceada13670f93388ae5a2e6182324 | 所选协议范围 |
@@ -116,10 +118,11 @@
 | src/muxia/review_progress.py | 5ea4f6c1ceb7f2c8f097c9addd9f297da409c1dc0add06a4093020983c4d474d | 所选协议范围 |
 | src/muxia/review_watch.py | 85547e1c8229f3331598926a413b2b4cb75e3c4b85381e8d0ad13aa0afefdf83 | 所选协议范围 |
 | src/muxia/screenplay.py | 04b9fd54ae14514c2009610cf6b10d23f276eef17168040de00ec25d33da2ce1 | 所选协议范围 |
-| src/muxia/special.py | 4881f0f2b7a5fa5edd7f072fc1e7fc304a1f04975e96556784ba1f5c54ab5a2a | 所选协议范围 |
-| src/muxia/special_cli.py | 22b833a9fb8caec5160dbba462b59eea8441576248a894f6876d82329923a019 | 所选协议范围 |
+| src/muxia/special.py | 254d05db0255f327e0ccea86ba873f4fc294c0b0a225fe6d037ce92238a8f019 | 所选协议范围 |
+| src/muxia/special_cli.py | 147fb5dc5bcbd686ef67349971f0cee6264bad1042f0a282d1b298be18c8e436 | 所选协议范围 |
 | src/muxia/special_delivery.py | 56cbc80ff5ae530ce201a3bfd7062da0ab3d49b418aed25903c1e8ec0eaf8a8f | 所选协议范围 |
 | src/muxia/special_evidence.py | 62401b465d8e9dc6d62515a17c617009d8c8371918842fbf24fb6a5de218d8a9 | 所选协议范围 |
+| src/muxia/special_locations.py | aacb2788e9fdee2eb85f5125d9b73760bc37be9282181e21f703fb85ac2edbbf | 所选协议范围 |
 | src/muxia/speech.py | 7bfcfb7ec509f0efa7bb0343256a61a02bc6d39dc05350a389e1a027d4e30ef7 | 所选协议范围 |
 | src/muxia/stages.py | 93edb476ef1c141c9b116e1665aa7fc29d2c4099abd9264e235c67312e78f9f0 | 所选协议范围 |
 | src/muxia/storage.py | f79a7f8dfbeaaee5a8b6622b88648e3c46a27d0b0bdba31cf487a2dd54829a6f | 所选协议范围 |
@@ -147,6 +150,7 @@
 | tests/packaging/test_release.py | 0a312becf94774359ab369769e8af89183094fa17771883eb32da002fd0d6e68 | 所选协议范围 |
 | tests/packaging/test_repo_checks.py | c19a7eac298480aa597c875c1ad8ca454ee61c88c15b25fa0d13f861011baefd | 所选协议范围 |
 | tests/unit/__init__.py | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | 所选协议范围 |
+| tests/unit/test_location_apfs.py | 4bad912172cad8498dd5e5a3384836844e946a84af76fa920318730182d9fcbb | 所选协议范围 |
 | tests/unit/test_screenplay.py | 7d4e0f4488c9f1e561bbf4060ae6c549911b7c4d91cd6d5f38f509c074c0dedc | 所选协议范围 |
 | tests/unit/test_storage.py | e111fa516303b0532a4183f330837b014ec784adb4e550bdb1ef7bfe1c079089 | 所选协议范围 |
 | tests/unit/test_voice.py | 0e272ba65a0d3dd2d1f9a3a0aacd69b9035433eb56279ec3c73d397854d653f7 | 所选协议范围 |
@@ -166,11 +170,12 @@
 | tests/workflow/test_jobs.py | 331ee14d82a7b8d7d1c615d5263e2573165b96da858a72492a0c93567fc963f7 | 所选协议范围 |
 | tests/workflow/test_legacy.py | 3d741a4b379d8b6451adbb3ab5f8757e156341d9a0d95b03afdbb679f563ce00 | 所选协议范围 |
 | tests/workflow/test_library.py | 940f062b71f414fc1b963bc589ee28417a6af9c4afd99bc2a093408dc17a82de | 所选协议范围 |
+| tests/workflow/test_location_migration.py | ad3eefa79a02999f51994c1ad46e0d8b915826be3ee137f0d2a21820824447cc | 所选协议范围 |
 | tests/workflow/test_media.py | c39ded434fc3a0df8f13bc90f36be12beeb2a43d5f1c88e43f3d8a31e7ce4af6 | 所选协议范围 |
 | tests/workflow/test_media_roots.py | dff4cd217aa7cbe103642dcaacac02c1d478ca94411a622e671a1c654fb388ee | 所选协议范围 |
 | tests/workflow/test_media_streams.py | 5135b757b26a41976473fe53fd4ec61a3efad0572a73969a869a308a5ee5e462 | 所选协议范围 |
 | tests/workflow/test_notice.py | 442a4a1c1eba08bdb6bc19e24f754ad1093cd1d73045a373966f0c3341a4de52 | 所选协议范围 |
-| tests/workflow/test_notice_reader.py | 597a85c70fd631b690446bb6257900506468ffe8a55139ced63bc450c0518063 | 所选协议范围 |
+| tests/workflow/test_notice_reader.py | c5c9938c97e99fd14d2a8e943ab9735aa3df985662b3f657085dff9eb91f19b7 | 所选协议范围 |
 | tests/workflow/test_publish.py | 4d840988eaf787b8272aaf31a4a2d894e4466a2f5cc27649caf89b49182ecc58 | 所选协议范围 |
 | tests/workflow/test_record_pack.py | fbeb5ab842267cd795221f3daa3202392e04b8d2770ca3ffed3e2487547faddb | 所选协议范围 |
 | tests/workflow/test_review.py | bd258fa74b73929d17f3116694cab8f1c78b25a46a98e4993bb9a73acd85816b | 所选协议范围 |
