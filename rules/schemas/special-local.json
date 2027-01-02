@@ -119,6 +119,28 @@
         "actor": {"enum": ["human", "ai"]}, "approval": {"type": "integer", "minimum": 1}
       }
     },
+    "supersede": {
+      "type": "object", "additionalProperties": false,
+      "required": ["branch","issue","actor","reason","by_version","review","decision","run","assessments","proof","originals"],
+      "properties": {
+        "branch": {"$ref":"#/$defs/branch"}, "issue": {"$ref":"#/$defs/code"},
+        "actor": {"const":"human"}, "reason": {"$ref":"#/$defs/short"},
+        "by_version": {"$ref":"#/$defs/key"}, "run": {"$ref":"#/$defs/key"},
+        "review": {"type":"integer","minimum":1}, "decision": {"type":"integer","minimum":1},
+        "assessments": {"$ref":"#/$defs/hash"}, "originals": {"$ref":"#/$defs/evidence"},
+        "proof": {"$ref":"#/$defs/evidence", "required":["review","decision"], "maxProperties":2}
+      }
+    },
+    "reopen": {
+      "type":"object", "additionalProperties":false,
+      "required":["branch","issue","actor","reason","supersede_revision"],
+      "properties":{
+        "branch":{"$ref":"#/$defs/branch"}, "issue":{"$ref":"#/$defs/code"},
+        "actor":{"const":"human"}, "reason":{"$ref":"#/$defs/short"},
+        "supersede_revision":{"type":"integer","minimum":1},
+        "decision_through":{"type":"integer","minimum":1}
+      }
+    },
     "event": {
       "type": "object", "additionalProperties": false, "required": ["base","at"],
       "properties": {
@@ -127,10 +149,11 @@
         "reviews": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/review"}},
         "scoped_parents": {"const": true},
         "focus": {"$ref": "#/$defs/branch"}, "closure": {"$ref": "#/$defs/closure"},
-        "missing_delivery": {"$ref": "#/$defs/missing_delivery"}
+        "missing_delivery": {"$ref": "#/$defs/missing_delivery"},
+        "supersede":{"$ref":"#/$defs/supersede"}, "reopen":{"$ref":"#/$defs/reopen"}
       },
       "anyOf": [{"required": ["config"]}, {"required": ["reviews"]}, {"required": ["closure"]},
-                {"required": ["missing_delivery"]}],
+                {"required": ["missing_delivery"]},{"required":["supersede"]},{"required":["reopen"]}],
       "dependentRequired": {"focus": ["reviews"], "scoped_parents": ["reviews"]}
     }
   }

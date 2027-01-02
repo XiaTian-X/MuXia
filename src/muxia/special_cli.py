@@ -37,6 +37,21 @@ def add_commands(top, leaf):
     source.add_argument("--review",help="仅按第 07 阶段审查编号核实缺件或找回")
     review.add_argument("--apply",action="store_true",help="按已授权的范围保存本次结果")
     review.add_argument("--expect",help="本次预览返回的完整 expect")
+    for operation in ("supersede", "reopen"):
+        desc = "按本人逐项决定用后版取代旧待核，保留原审核" if operation == "supersede" else "撤回本项的后版取代决定"
+        parser = leaf(group, operation, desc, episodes="required")
+        parser.allow_abbrev = False
+        for flag in ("topic", "version", "entry", "issue", "reason"):
+            parser.add_argument("--"+flag, required=True)
+        parser.add_argument("--target", help="旧版局部对象，整集省略")
+        parser.add_argument("--actor", choices=("human",), required=True, help="仅登记本人明确决定")
+        if operation == "supersede":
+            parser.add_argument("--by-version", required=True, help="实际取代旧版的后版")
+            parser.add_argument("--review", type=int, required=True, help="后版同入口实核的登记序号")
+            parser.add_argument("--decision", type=int, required=True, help="同轮本人逐项决定的登记序号")
+            parser.add_argument("--original", action="append", default=[], help="旧依据编号=本集同摘要留底路径")
+        parser.add_argument("--apply", action="store_true", help="默认只读预览，确认后单项追加")
+        parser.add_argument("--expect", help="本次预览返回的完整 expect")
     for name,desc in (("context","只读恢复本集专项核查依据"), ("history","查看各次核查与处理记录"),
                       ("report-missing","按第 07 阶段的成片审查编号登记原件缺失"),
                       ("close-restored","按已授权的技术判据复验并关闭一项原件缺失"),
@@ -98,6 +113,15 @@ def dispatch(args):
             raise ValueError("指定版本、入口或对象时请同时提供 --topic")
         project.open_record(root,slot)
         return dict(episode=slot,topics=special.discover(root,slot))
+    if args.action in ("supersede", "reopen"):
+        from . import special_supersede
+        branch = dict(version=args.version, entry=args.entry)
+        if args.target is not None:
+            branch["target"] = args.target
+        opts = (dict(reopen=True) if args.action == "reopen" else
+                dict(by_version=args.by_version, review=args.review, decision=args.decision, originals=args.original))
+        return special_supersede.change(root,slot,args.topic,branch=branch,issue=args.issue,actor=args.actor,
+                                        reason=args.reason,apply=args.apply,expect=args.expect,**opts)
     book = special.Ledger(root,slot,args.topic)
     if args.action=="context":
         if args.previous_version is not None and not (args.version and args.entry):
@@ -124,6 +148,21 @@ def dispatch(args):
 
 
 def show(data):
+    if data.get("action") in ("supersede", "reopen"):
+        note = data["detail"]
+        loc = note["branch"]
+        print("已追加" if data["changed"] else "只读预览", loc["version"], loc["entry"],
+              loc.get("target","整集"), note["issue"], "·", note["reason"])
+        if "by_version" in note:
+            print("由",note["by_version"],"取代，未追认旧稿。复核与决定序号",note["review"],note["decision"])
+            for group in ("originals", "proof"):
+                for key, ref in note[group].items():
+                    print("旧依据" if group == "originals" else "取代依据",key,ref["path"],ref["sha256"])
+        else:
+            print("重开原待核，撤回第", note["supersede_revision"], "次记录中的取代决定")
+        if not data["changed"]:
+            print("确认时在原命令后加 --apply --expect",data["expect"])
+        return
     if "ledgers" in data:
         print("专项位置",data["action"],"· 分集",len(data["episodes"]),"· 已重放账本",data["ledgers"])
         if data["needs_write"]:
@@ -172,10 +211,15 @@ def show(data):
         row = data["current"]
         loc = row["branch"]
         print(loc["version"],loc["entry"],loc.get("target","整集"),"· 核查记录",row["revision"])
+        print("本项待核",len(data["pending"]),"· 关联待核",len(data["related"]))
         if row["changed"] or row["rules_changed"] or row["run_invalid"]:
             print("依据变化或缺失，以下历史仅供追溯。",*row["changed"])
         for fact in row["facts"].values():
             print("已记",fact["summary"])
+        for item in row["items"]:
+            if item.get("disposition") == "superseded":
+                note = item["supersession"]
+                print("已由",note["by_version"],"取代，未追认旧稿",item["id"],"·",note["reason"])
     for role in ("pending","related"):
         for item in data.get(role,[]):
             loc = item["branch"]
@@ -187,5 +231,7 @@ def show(data):
                 continue
             print("本项" if role=="pending" else "关联待核",loc["version"],loc.get("target","整集"),
                   "重新打开" if item["status"]=="reopened" else "待核",item["id"],item["summary"])
+            if "supersession" in item:
+                print("取代依据需复核。核实原件和登记，另作决定前先撤回原取代。")
     if data.get("parent_missing"):
-        print("尚无对应前版的专项记录，原有问题仍须查证。")
+        print("缺少前版专项记录，无法确认前版的待核范围。待核数只统计已找回的记录。")

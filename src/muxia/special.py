@@ -225,6 +225,9 @@ class Ledger:
         _require(self.config is not None, "未找到专项采用设置")
         if self.config.get("auto_close_delivery"):
             _require(self.config["enabled"] and self.config["allow_save"], "停用或只读时不能保留自动销项授权")
+        if "supersede" in event or "reopen" in event:
+            from . import special_supersede
+            special_supersede.replay(self, event, seq)
         if "reviews" in event or "closure" in event or "missing_delivery" in event:
             _require(self.config["enabled"] and self.config["allow_save"], "本集未授权保存专项记录")
         if "missing_delivery" in event:
@@ -261,6 +264,7 @@ class Ledger:
                         and not _covers(row,previous)):
                     if previous["status"]=="resolved":
                         previous.update(status="reopened",closure=None)
+                        previous.pop("supersession", None)
                     previous["withdrawn_basis"] = True
             for code, item in row["issues"].items():
                 old = self.issues.get((key, code))
@@ -272,6 +276,8 @@ class Ledger:
                              "不能变更既有事项的批准对象")
                     if old["basis"] == basis and old["rules"]==self.rules_revision:
                         state.update(status=old["status"], closure=old.get("closure"))
+                        if "supersession" in old:
+                            state.update(supersession=old["supersession"], revision=old["revision"])
                     elif old["status"] != "pending":
                         state["status"] = "reopened"
                 self.issues[key, code] = state
@@ -307,6 +313,7 @@ class Ledger:
             validate_evidence(self.slot, note["proof"])
             key = (_branch(note["branch"]),note["issue"])
             _require(key in self.issues, "本分支无此核查事项")
+            _require("supersession" not in self.issues[key], "后版取代须先明确重开，不能直接改成批准")
             gap = self.issues[key].get("delivery")
             if gap:
                 _require(note["proof"] == gap["original"] and "approval" not in note,
@@ -369,12 +376,15 @@ class Ledger:
         sources = {k:state["row"]["evidence"][k] for k in item["refs"]}
         checks = self._inspect(sources,cache)
         # 未再次提到的旧问题仍保留。若其依据已被换版，也不能沿用旧销项。
-        invalid = any(x!="matched" for x in checks.values())
-        invalid |= (not _covers(row,state) or bool(state.get("withdrawn_basis")) or
-                    state["rules"]!=self.rules_revision or not _valid_run(record,row["run"]))
+        invalid = (not _covers(row,state) or bool(state.get("withdrawn_basis")) or
+                   state["rules"]!=self.rules_revision or not _valid_run(record,row["run"]))
         result = dict(id=code, branch=state["row"]["branch"], status=state["status"],
                       revision=state["revision"], summary=item["summary"], refs=item["refs"],
                       source_checks=checks, evidence=sources)
+        if "supersession" in state:
+            from . import special_supersede
+            return special_supersede.inspect_result(self, result, state["supersession"], record, cache, invalid)
+        invalid |= any(x!="matched" for x in checks.values())
         if gap := state.get("delivery"):
             try:
                 actual, observed = special_delivery.inspect(
@@ -681,6 +691,11 @@ def select(book, *, version=None, entry=None, target=None, previous_version=None
         if row is not current and (row["changed"] or row["rules_changed"] or row["run_invalid"]):
             affected.append(row["branch"])
         for issue in row["items"]:
+            if previous_version and issue.get("disposition") == "superseded":
+                from . import special_supersede
+                if special_supersede._conflict(book, issue["supersession"], (where, previous_version)):
+                    issue.pop("disposition")
+                    issue.update(status="reopened", recheck=True)
             if issue["status"]=="resolved":
                 continue
             (pending if row is current else inherited).append(issue)

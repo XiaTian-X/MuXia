@@ -29,6 +29,8 @@ python scripts/muxia_cli.py stage open "../制作项目/我的短片" --stage 01
 
 首次设置用 `special defaults --help`，已有作品用 `special policy --help`。先看当前选择和操作范围，仅在本人明确授权后变更。运行、保存、原件找回销项分别决定。换版与重复报缺详见[专项核查与恢复](.agents/skills/muxia/references/专项核查与恢复.md)。
 
+后版取代旧试排时，可按本人逐项决定用 `special supersede` 预览，撤回取代用 `special reopen`。原批准条件不变。写入此类事件后请继续使用能读取新事件的版本。详见[旧试排的取代与重开](.agents/skills/muxia/references/专项核查与恢复.md#已由后版取代的旧试排)。
+
 在同一台 Mac 的启动 APFS 数据卷上，可用 `special location 作品根 --json` 预览原目录的专项位置核验。每个作品在原址分别固定后，设备号变化时可自动核实原件。同卷改址须另行确认，先读[本机位置与迁址步骤](.agents/skills/muxia/references/专项核查与恢复.md#核对本机位置与迁址)。复制、换机和跨卷不得自动沿用旧授权。
 
 ## 从台词生成配音工单

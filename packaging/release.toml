@@ -83,6 +83,7 @@ files = [
   "src/muxia/special_cli.py",
   "src/muxia/special_delivery.py",
   "src/muxia/special_evidence.py",
+  "src/muxia/special_supersede.py",
   "src/muxia/notice_policy.py",
   "src/muxia/notice_reader.py",
   "src/muxia/notice.py",
