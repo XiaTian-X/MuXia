@@ -94,7 +94,7 @@
 | src/muxia/library_files.py | 9615eb0aceaf6147de01e41ab22830c9570b0806348dc57a2d2266a5e80c04f0 | 所选协议范围 |
 | src/muxia/library_inspect.py | 3a191589881054d3dafe5d1e93aa9d9c7cef17f3e61744e004eaf06e0a1060da | 所选协议范围 |
 | src/muxia/library_versions.py | 2681d0b6c91b38831857b1de0d1bd2eb84f352006826a1efd994551e15e7c078 | 所选协议范围 |
-| src/muxia/location_apfs.py | b91865b93629a957428c215e4923c5778251d3c01d9ec2cd655088c4ca7b47e6 | 所选协议范围 |
+| src/muxia/location_apfs.py | 5c50294b47b7b00cf8ad38000a3e3c1973fecaebbb61b86e2f17094c1306788f | 所选协议范围 |
 | src/muxia/manuscript.py | d2768c61a74b93c7c77ee19821d3ee70ef7e4c8325092609e598f9633ffc1bc6 | 所选协议范围 |
 | src/muxia/media.py | e044b46e9fe83c43647073a40edf0b54299f21307b085c9ac9e39c527a4f9dd1 | 所选协议范围 |
 | src/muxia/media_roots.py | 68c2e1650cc34f3f78cb0ece7c4c2e231d4d471f3b835c6d8436d6093d99fe52 | 所选协议范围 |
@@ -150,7 +150,7 @@
 | tests/packaging/test_release.py | 0a312becf94774359ab369769e8af89183094fa17771883eb32da002fd0d6e68 | 所选协议范围 |
 | tests/packaging/test_repo_checks.py | c19a7eac298480aa597c875c1ad8ca454ee61c88c15b25fa0d13f861011baefd | 所选协议范围 |
 | tests/unit/__init__.py | e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 | 所选协议范围 |
-| tests/unit/test_location_apfs.py | 4bad912172cad8498dd5e5a3384836844e946a84af76fa920318730182d9fcbb | 所选协议范围 |
+| tests/unit/test_location_apfs.py | c12e8afb03821ec01e39cba35cf1ab69c0daa0e9dd881f4c54293030ad147018 | 所选协议范围 |
 | tests/unit/test_screenplay.py | 7d4e0f4488c9f1e561bbf4060ae6c549911b7c4d91cd6d5f38f509c074c0dedc | 所选协议范围 |
 | tests/unit/test_storage.py | e111fa516303b0532a4183f330837b014ec784adb4e550bdb1ef7bfe1c079089 | 所选协议范围 |
 | tests/unit/test_voice.py | 0e272ba65a0d3dd2d1f9a3a0aacd69b9035433eb56279ec3c73d397854d653f7 | 所选协议范围 |

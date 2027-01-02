@@ -36,7 +36,8 @@ def _volume(data):
     # MOUNTPOINT、MOUNTFLAGS、UUID、FSTYPENAME；两个变长字段的偏移相对于自身。
     _check(len(data) >= 36)
     flags, uuid = struct.unpack_from("=I16s", data, 8)
-    for offset, expected in ((0, os.fsencode(_DATA)), (28, b"apfs")):
+    # 卷属性中的挂载点始终使用 Darwin 的路径分隔符。
+    for offset, expected in ((0, _DATA.as_posix().encode("ascii")), (28, b"apfs")):
         relative, length = struct.unpack_from("=iI", data, offset)
         start = offset + relative
         _check(start >= 36 and start % 4 == 0 and length == len(expected) + 1

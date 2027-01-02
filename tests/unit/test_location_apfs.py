@@ -1,5 +1,5 @@
 """位置核验采用虚构属性和临时目录，不依赖本机登记。"""
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import struct
 import sys
 from tempfile import TemporaryDirectory
@@ -33,6 +33,10 @@ class LocalFingerprint(unittest.TestCase):
                     + mount.ljust(24, b"\0") + name)
 
         self.assertEqual(apfs._volume(volume()), b"v"*16)
+        with patch.object(apfs, "_DATA", PureWindowsPath("/System/Volumes/Data")):
+            self.assertEqual(apfs._volume(volume()), b"v"*16)
+            with self.assertRaises(storage.RecordError):
+                apfs._volume(volume().replace(b"/", b"\\"))
         for packet in (volume(flags=0), volume(0x1001), volume(0x1200), volume(0x40001000),
                        volume(offset=8), volume(name=b"hfs\0"), volume()[:-1]):
             with self.assertRaises(storage.RecordError):
